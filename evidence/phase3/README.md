@@ -8,8 +8,9 @@ Git. ArgoCD then reconciles the cluster to Git and self-heals any drift. No CI j
 ever holds cluster credentials, and nothing is applied to the cluster by hand.
 
 The continuous integration half runs on GitLab and is permanent. The continuous
-delivery half was proven on a local single-node cluster on 2026-11-18. The raw
-terminal captures and the ArgoCD screenshot are under `raw/` and `images/`.
+delivery half was proven on a local single-node cluster on 2026-11-18. The key
+terminal outputs are reproduced below, and the ArgoCD screenshot is under
+`images/`.
 
 ## The chain
 
