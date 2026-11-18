@@ -22,9 +22,9 @@ variables:
 
 unit-test:
   stage: test
-  # Same Go version the Dockerfile builds the shipped binary with, so the tests
-  # exercise the toolchain that produces the image.
-  image: golang:1.27
+  # Same pinned Go version the Dockerfile builds the shipped binary with, so the
+  # tests exercise the exact toolchain that produces the image.
+  image: golang:1.27.4
   script:
     - cd "$APP_DIR"
     - go vet ./...
@@ -118,6 +118,14 @@ promote:
     - git config user.email "ci@$CI_SERVER_HOST"
     - git config user.name "gitlab-ci"
     - git add kubernetes/base/kustomization.yaml
+    # Exit cleanly only when the tag is genuinely unchanged. Checking the staged
+    # diff directly means a real commit failure (a hook, a config error) still
+    # fails the job instead of being swallowed by a blanket "|| exit 0".
+    - |
+      if git diff --cached --quiet; then
+        echo "image tag unchanged, nothing to promote"
+        exit 0
+      fi
     # Skip CI on the promote commit so it does not trigger its own pipeline.
-    - git commit -m "Promote sample-app to $TAG [skip ci]" || { echo "nothing to promote"; exit 0; }
+    - git commit -m "Promote sample-app to $TAG [skip ci]"
     - git push "https://oauth2:$PROMOTE_TOKEN@$CI_SERVER_HOST/$CI_PROJECT_PATH.git" "HEAD:$CI_DEFAULT_BRANCH"

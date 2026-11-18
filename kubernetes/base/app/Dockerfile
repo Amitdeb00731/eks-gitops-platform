@@ -2,10 +2,13 @@
 # The runtime image has no shell and no package manager, so the Trivy attack
 # surface is close to zero and the container cannot be used as a foothold.
 
-# Build with a current Go toolchain so the standard library compiled into the
-# binary carries the latest security fixes. The Trivy stdlib gate fails the
-# pipeline when this falls behind, which is how we caught the 1.24 toolchain.
-FROM golang:1.27 AS build
+# Build with a pinned Go toolchain so the standard library compiled into the
+# binary is reproducible and carries the latest security fixes. The Trivy stdlib
+# gate fails the pipeline when this falls behind, which is how we caught the 1.24
+# toolchain. The patch version is pinned, not a floating 1.27 tag, so the same
+# commit always produces the same binary and the scan result is deterministic:
+# bumping the Go version becomes a reviewed commit, not a silent registry re-tag.
+FROM golang:1.27.4 AS build
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download
