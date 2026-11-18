@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - rollout.yaml
+  - service.yaml
+  - analysistemplate.yaml
+
+# The image the rollout runs. It is pinned to a known-good tag that already exists
+# in the registry, so the canary demonstration is independent of the CI promote
+# loop that drives the Phase 3 Deployment. A canary is triggered by changing the
+# rollout's APP_VERSION, not by rebuilding the image.
+images:
+  - name: sample-app
+    newName: registry.gitlab.com/portfolio-group5140947/eks-gitops-platform/sample-app
+    newTag: "d991fbb0"

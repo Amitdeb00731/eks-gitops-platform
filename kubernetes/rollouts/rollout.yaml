@@ -1,0 +1,89 @@
+# The progressive-delivery version of the sample app. An Argo Rollouts Rollout
+# replaces the Deployment: a new revision is released to a fraction of the pods
+# first, checked by an analysis, and only then promoted to the rest. A revision
+# that fails its analysis is aborted and all traffic returns to the stable pods,
+# with no human action. The pod template is hardened exactly like the Phase 3
+# Deployment, so the only difference is how the rollout is delivered.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: sample-app-rollout
+  labels:
+    app.kubernetes.io/name: sample-app-rollout
+    app.kubernetes.io/part-of: eks-gitops-platform
+spec:
+  replicas: 4
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sample-app-rollout
+  strategy:
+    canary:
+      # Argo Rollouts keeps these two Services pointed at the canary pods and the
+      # stable pods respectively, by managing their selectors. The analysis below
+      # queries the canary Service, so it judges only the new revision.
+      canaryService: sample-app-rollout-canary
+      stableService: sample-app-rollout-stable
+      steps:
+        - setWeight: 25
+        - pause: {duration: 20s}
+        # Gate: run the analysis against the canary before going past 25 per cent.
+        # If it fails, the rollout aborts here and returns to stable.
+        - analysis:
+            templates:
+              - templateName: canary-health
+        - setWeight: 50
+        - pause: {duration: 20s}
+        - setWeight: 75
+        - pause: {duration: 20s}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sample-app-rollout
+    spec:
+      imagePullSecrets:
+        - name: gitlab-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          # kustomize rewrites this placeholder to the registry image and tag.
+          image: sample-app
+          # The version this revision reports. Changing it in Git is what triggers
+          # a canary: ArgoCD syncs the new value and Argo Rollouts rolls it out
+          # progressively instead of all at once.
+          env:
+            - name: APP_VERSION
+              value: "v1"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

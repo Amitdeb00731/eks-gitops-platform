@@ -1,0 +1,44 @@
+# The gate the canary must pass. This template runs a short Job that calls the
+# canary Service's health endpoint a few times; if any call fails, the metric
+# fails and Argo Rollouts aborts the rollout and returns traffic to stable.
+#
+# This is a health-based gate so Phase 4 stands on its own. In Phase 5, when
+# Prometheus is in the cluster, this template is replaced by a Prometheus query
+# on the canary's real success rate and latency, which is the production pattern.
+# The rollout does not change; only the provider below does.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-health
+  labels:
+    app.kubernetes.io/name: sample-app-rollout
+spec:
+  metrics:
+    - name: canary-healthz
+      # Three checks, ten seconds apart. A single failure fails the analysis,
+      # because a canary that cannot serve its health endpoint is not promotable.
+      count: 3
+      interval: 10s
+      failureLimit: 0
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            # The curl timeouts below bound the check itself. This deadline is
+            # only a backstop against a Job that never gets that far, so it is
+            # generous enough to cover pod scheduling and a cold image pull and
+            # not trip a healthy canary on an uncached node.
+            activeDeadlineSeconds: 60
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: check
+                    image: curlimages/curl:8.11.1
+                    command:
+                      - sh
+                      - -c
+                      - >-
+                        curl -fsS --connect-timeout 3 --max-time 5
+                        http://sample-app-rollout-canary.sample-app.svc.cluster.local/healthz
+                        | grep -q ok

@@ -1,0 +1,25 @@
+# The progressive-delivery workload, delivered the same way as everything else:
+# a child Application under the app-of-apps. ArgoCD syncs the Rollout, its
+# Services and its AnalysisTemplate from Git, auto-prunes and self-heals. A canary
+# is therefore started by a commit, and the whole rollout, analysis and any
+# automatic rollback are visible in ArgoCD and in the Argo Rollouts dashboard.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sample-app-rollout
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://gitlab.com/portfolio-group5140947/eks-gitops-platform.git
+    targetRevision: main
+    path: kubernetes/rollouts
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sample-app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
