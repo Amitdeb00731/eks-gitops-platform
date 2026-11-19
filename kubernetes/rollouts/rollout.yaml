@@ -58,7 +58,7 @@ spec:
           # progressively instead of all at once.
           env:
             - name: APP_VERSION
-              value: "v1"
+              value: "v2"
           ports:
             - name: http
               containerPort: 8080
