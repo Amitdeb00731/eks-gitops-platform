@@ -14,6 +14,13 @@ metadata:
 spec:
   replicas: 4
   revisionHistoryLimit: 2
+  # If a new revision cannot become healthy within this window, Argo Rollouts
+  # aborts it and returns all traffic to the last good revision with no human
+  # action. The window is generous for this fast-starting app; a larger service
+  # would widen it. Without progressDeadlineAbort a stuck canary would only be
+  # marked Degraded and sit waiting for a manual abort.
+  progressDeadlineSeconds: 60
+  progressDeadlineAbort: true
   selector:
     matchLabels:
       app.kubernetes.io/name: sample-app-rollout
