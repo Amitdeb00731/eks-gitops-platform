@@ -13,4 +13,4 @@ resources:
 images:
   - name: sample-app
     newName: registry.gitlab.com/portfolio-group5140947/eks-gitops-platform/sample-app
-    newTag: "v0-rollback-demo-broken"
+    newTag: "d991fbb0"
