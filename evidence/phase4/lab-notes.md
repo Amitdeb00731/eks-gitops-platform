@@ -12,9 +12,12 @@ the same local single-node cluster as Phase 3, and the problems met along the wa
 ## Installing the controller
 
 The `kubectl-argo-rollouts` plugin is the client only. The controller and its
-custom resources are a separate cluster add-on, installed much as ArgoCD itself was:
+custom resources are a separate cluster add-on, installed much as ArgoCD itself was.
+Create the namespace first, because the upstream manifest does not, then apply it
+server-side (which avoids a CRD annotation size limit, see the problems below):
 
 ```
+kubectl create namespace argo-rollouts
 kubectl apply --server-side --force-conflicts -n argo-rollouts \
   -f https://github.com/argoproj/argo-rollouts/releases/download/v1.10.2/install.yaml
 ```
