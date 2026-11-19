@@ -1,0 +1,26 @@
+# Prometheus scrapes the rollout's pods directly and keeps each pod's
+# rollouts-pod-template-hash label on the metrics. That label is what lets the
+# canary analysis query the new revision's success rate on its own, because Argo
+# Rollouts stamps a distinct hash on the canary pods. The monitoring stack is set
+# to pick up PodMonitors from any namespace, so no release-specific labelling is
+# needed here. The CRD is installed by the kube-prometheus-stack application.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: sample-app-rollout
+  labels:
+    app.kubernetes.io/name: sample-app-rollout
+    app.kubernetes.io/part-of: eks-gitops-platform
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sample-app-rollout
+  # Copy this pod label onto every metric from these targets, so the query can
+  # filter to the canary revision by its hash.
+  podTargetLabels:
+    - rollouts-pod-template-hash
+  podMetricsEndpoints:
+    # The named container port the app serves /metrics on.
+    - port: http
+      path: /metrics
+      interval: 10s

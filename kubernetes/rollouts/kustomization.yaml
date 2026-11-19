@@ -5,6 +5,7 @@ resources:
   - rollout.yaml
   - service.yaml
   - analysistemplate.yaml
+  - podmonitor.yaml
 
 # The image the rollout runs. It is pinned to a known-good tag that already exists
 # in the registry, so the canary demonstration is independent of the CI promote

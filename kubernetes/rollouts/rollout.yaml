@@ -34,11 +34,17 @@ spec:
       steps:
         - setWeight: 25
         - pause: {duration: 20s}
-        # Gate: run the analysis against the canary before going past 25 per cent.
-        # If it fails, the rollout aborts here and returns to stable.
+        # Gate: measure the canary's real success rate in Prometheus before going
+        # past 25 per cent. If it falls below the threshold the rollout aborts here
+        # and returns all traffic to stable, with no human action. The canary is
+        # identified to the query by its pod-template hash, passed in below.
         - analysis:
             templates:
-              - templateName: canary-health
+              - templateName: canary-success-rate
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
         - setWeight: 50
         - pause: {duration: 20s}
         - setWeight: 75
