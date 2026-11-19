@@ -1,0 +1,105 @@
+# Centralised observability, delivered the same way as everything else: a child
+# Application under the app-of-apps root. ArgoCD installs kube-prometheus-stack
+# (Prometheus, Grafana and Alertmanager) from its Helm chart and keeps it
+# reconciled to the values pinned here.
+#
+# The stack is trimmed for a single-node local cluster: short retention, in-memory
+# storage (no PersistentVolumes), small resource envelopes, and the control-plane
+# scrape jobs that kind does not expose turned off so there are no permanently
+# down targets. ServerSideApply is set because the Prometheus Operator CRDs are
+# too large for the client-side apply annotation.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 93.4.1
+    helm:
+      releaseName: kube-prometheus-stack
+      valuesObject:
+        prometheus:
+          prometheusSpec:
+            # Short retention and no persistent volume: this is a demonstration
+            # cluster, not a long-term store. Phase 5 is about the signals and
+            # the alerting path, not capacity.
+            retention: 2h
+            # Scrape ServiceMonitors, PodMonitors and PrometheusRules from any
+            # namespace, not only those carrying this release's label, so the
+            # sample app's metrics and the SLO rules added in later stages are
+            # picked up without special labelling.
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 900Mi
+        alertmanager:
+          alertmanagerSpec:
+            retention: 2h
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+        grafana:
+          # The chart's well-known local default password is left in place. This
+          # Grafana is reachable only through a port-forward on the laptop, and a
+          # real deployment would wire it to SSO or a managed secret. No credential
+          # is committed here.
+          defaultDashboardsTimezone: browser
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          sidecar:
+            # Load Grafana dashboards from ConfigMaps labelled grafana_dashboard,
+            # so the dashboards committed under observability/ in a later stage are
+            # version-controlled, not clicked together.
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+              labelValue: "1"
+              searchNamespace: ALL
+        # kind does not expose these control-plane components for scraping, so
+        # their scrape jobs are turned off to avoid permanently down targets.
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        kubeProxy:
+          enabled: false
+        nodeExporter:
+          enabled: true
+        kube-state-metrics:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
