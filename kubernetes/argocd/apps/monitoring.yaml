@@ -59,12 +59,15 @@ spec:
           # real deployment would wire it to SSO or a managed secret. No credential
           # is committed here.
           defaultDashboardsTimezone: browser
+          # Grafana 12's unified apiserver is memory-hungry at startup, so give
+          # it a full gigabyte limit; 256Mi and 512Mi both OOMKilled it within
+          # seconds. The local cluster has the headroom.
           resources:
             requests:
               cpu: 50m
-              memory: 192Mi
+              memory: 256Mi
             limits:
-              memory: 512Mi
+              memory: 1Gi
           sidecar:
             # Load Grafana dashboards from ConfigMaps labelled grafana_dashboard,
             # so the dashboards committed under observability/ in a later stage are
