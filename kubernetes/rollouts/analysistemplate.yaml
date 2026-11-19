@@ -1,13 +1,33 @@
 # The gate the canary must pass before the rollout promotes past its first step.
-# It asks Prometheus for the new revision's HTTP success rate and fails the
-# rollout if that rate falls below the threshold. This is the production pattern
-# and the Phase 5 upgrade of the Phase 4 health-check stand-in: the rollout is
-# unchanged in shape, only the analysis provider is now a real metric.
+# It asks Prometheus for the new revision's HTTP success rate and judges the
+# rollout on it. This is the production pattern and the Phase 5 upgrade of the
+# Phase 4 health-check stand-in: the rollout is unchanged in shape, only the
+# analysis provider is now a real metric.
 #
 # The canary is identified by its rollouts-pod-template-hash, passed in as an
-# argument, so the query measures only the new revision and never the stable pods.
-# Prometheus keeps that label on the metric because the PodMonitor carries it
-# through (see podmonitor.yaml).
+# argument, so the query measures only the new revision and never the stable
+# pods. Prometheus keeps that label on the metric because the PodMonitor carries
+# it through (see podmonitor.yaml).
+#
+# The gate deliberately does not fail open. There are three outcomes:
+#   - data present and at or above the threshold -> Successful, the rollout
+#     promotes;
+#   - data present and below the threshold       -> Failed, the rollout aborts
+#     and returns all traffic to stable;
+#   - no data at all                             -> Inconclusive, which pauses
+#     the rollout for a human rather than promoting a canary that could not be
+#     measured.
+# A canary that serves only errors is the subtle case: it has no 2xx series, so
+# the numerator would be an empty vector and the whole ratio empty, which would
+# otherwise look like "no data". The numerator therefore falls back to vector(0),
+# so an all-failing canary yields a real 0 and counts as below the threshold,
+# while the denominator is left bare so a canary with genuinely no traffic still
+# yields an empty result and is Inconclusive.
+# That last case is what guards against a silently broken signal: a PodMonitor
+# that is not picked up, a missing hash label, or an image without /metrics all
+# produce no series, and none of them is allowed to pass unchecked. One empty
+# sample at the start (before traffic reaches the canary) is tolerated; a second
+# is not.
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
@@ -19,21 +39,23 @@ spec:
     - name: canary-hash
   metrics:
     - name: success-rate
-      # Sample three times, twenty seconds apart. One sample below the threshold
-      # is tolerated; a second aborts the rollout, so a single scrape gap does not
-      # fail a healthy canary.
+      # Three samples, twenty seconds apart.
       count: 3
       interval: 20s
+      # One below-threshold sample is tolerated; a second aborts the rollout.
       failureLimit: 1
-      # Pass only if at least 95 per cent of the canary's root requests succeed.
-      # Before any traffic has reached the canary the query returns no series,
-      # which is treated as a pass, because load against the canary begins as soon
-      # as it takes weight and the next sample carries real data.
-      successCondition: "len(result) == 0 || result[0] >= 0.95"
+      # One empty sample is tolerated for the cold start; a second leaves the
+      # rollout Inconclusive, which pauses it for manual review.
+      inconclusiveLimit: 1
+      # Both conditions require data, so an empty result matches neither and the
+      # sample is Inconclusive rather than a pass. The && short-circuits, so
+      # result[0] is never read when there is no series.
+      successCondition: "len(result) > 0 && result[0] >= 0.95"
+      failureCondition: "len(result) > 0 && result[0] < 0.95"
       provider:
         prometheus:
           address: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
           query: |
-            sum(rate(sample_app_requests_total{path="/",code=~"2..",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
+            (sum(rate(sample_app_requests_total{path="/",code=~"2..",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) or vector(0))
             /
             sum(rate(sample_app_requests_total{path="/",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
