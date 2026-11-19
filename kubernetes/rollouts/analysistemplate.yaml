@@ -39,13 +39,20 @@ spec:
     - name: canary-hash
   metrics:
     - name: success-rate
-      # Three samples, twenty seconds apart.
+      # Wait for the canary to be scraped with traffic before the first sample,
+      # then sample three times fifteen seconds apart. The initial delay is what
+      # keeps a healthy but slow-to-warm canary from looking like "no data": by
+      # the time the first sample runs, the canary has taken weight for the
+      # preceding pause plus this delay, so rate() over the last minute has real
+      # series. The whole analysis stays within the rollout's 60s progress
+      # deadline (15 + 15 + 15 = 45s).
+      initialDelay: 15s
       count: 3
-      interval: 20s
+      interval: 15s
       # One below-threshold sample is tolerated; a second aborts the rollout.
       failureLimit: 1
-      # One empty sample is tolerated for the cold start; a second leaves the
-      # rollout Inconclusive, which pauses it for manual review.
+      # A stray empty sample is tolerated; a second leaves the run Inconclusive,
+      # which pauses the rollout for review rather than promoting it blind.
       inconclusiveLimit: 1
       # Both conditions require data, so an empty result matches neither and the
       # sample is Inconclusive rather than a pass. The && short-circuits, so
