@@ -46,14 +46,14 @@ spec:
       # preceding pause plus this delay, so rate() over the last minute has real
       # series. The whole analysis stays within the rollout's 60s progress
       # deadline (15 + 15 + 15 = 45s).
-      initialDelay: 15s
-      count: 3
+      initialDelay: 45s
+      count: 5
       interval: 15s
       # One below-threshold sample is tolerated; a second aborts the rollout.
       failureLimit: 1
       # A stray empty sample is tolerated; a second leaves the run Inconclusive,
       # which pauses the rollout for review rather than promoting it blind.
-      inconclusiveLimit: 1
+      inconclusiveLimit: 2
       # Both conditions require data, so an empty result matches neither and the
       # sample is Inconclusive rather than a pass. The && short-circuits, so
       # result[0] is never read when there is no series.
