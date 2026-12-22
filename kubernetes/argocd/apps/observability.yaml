@@ -1,0 +1,29 @@
+# Observability extras delivered as code: the sample app's SLO rules and its
+# Grafana dashboard. ArgoCD applies every manifest under kubernetes/observability
+# into the monitoring namespace, so the objective, its burn-rate alerts and the
+# dashboard are version-controlled alongside the platform rather than configured
+# by hand in Prometheus and Grafana.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://gitlab.com/portfolio-group5140947/eks-gitops-platform.git
+    targetRevision: main
+    path: kubernetes/observability
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

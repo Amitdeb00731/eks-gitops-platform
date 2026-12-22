@@ -1,0 +1,73 @@
+# An availability SLO for the sample app, expressed as Prometheus recording and
+# alerting rules so the objective and its error budget live in Git, not in a
+# person's head. The indicator is the ratio of 5xx responses to all responses on
+# the user-facing path. The objective is 99 percent success, which leaves a
+# 1 percent error budget.
+#
+# Alerting follows the multi-window, multi-burn-rate pattern. A fast-burn alert
+# pages when the budget is being spent about 14 times too fast over both the last
+# hour and the last five minutes; a slow-burn alert warns at about 6 times over
+# six hours and thirty minutes. Requiring a long and a short window to agree
+# stops a brief spike from paging and stops a slow leak from going unseen.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sample-app-slo
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: sample-app-slo.sli
+      rules:
+        - record: job:sample_app_request_errors:ratio_rate5m
+          expr: |
+            sum(rate(sample_app_requests_total{path="/", code=~"5.."}[5m]))
+            /
+            sum(rate(sample_app_requests_total{path="/"}[5m]))
+        - record: job:sample_app_request_errors:ratio_rate30m
+          expr: |
+            sum(rate(sample_app_requests_total{path="/", code=~"5.."}[30m]))
+            /
+            sum(rate(sample_app_requests_total{path="/"}[30m]))
+        - record: job:sample_app_request_errors:ratio_rate1h
+          expr: |
+            sum(rate(sample_app_requests_total{path="/", code=~"5.."}[1h]))
+            /
+            sum(rate(sample_app_requests_total{path="/"}[1h]))
+        - record: job:sample_app_request_errors:ratio_rate6h
+          expr: |
+            sum(rate(sample_app_requests_total{path="/", code=~"5.."}[6h]))
+            /
+            sum(rate(sample_app_requests_total{path="/"}[6h]))
+    - name: sample-app-slo.alerts
+      rules:
+        - alert: SampleAppErrorBudgetBurnFast
+          expr: |
+            job:sample_app_request_errors:ratio_rate1h > (14.4 * 0.01)
+            and
+            job:sample_app_request_errors:ratio_rate5m > (14.4 * 0.01)
+          for: 2m
+          labels:
+            severity: critical
+            slo: sample-app-availability
+          annotations:
+            summary: Sample app is burning its error budget fast
+            description: >-
+              Over both the last hour and the last five minutes, the 5xx ratio on
+              the user path is above 14.4 times the 1 percent budget. At this rate
+              the 30-day error budget is exhausted in about two days.
+        - alert: SampleAppErrorBudgetBurnSlow
+          expr: |
+            job:sample_app_request_errors:ratio_rate6h > (6 * 0.01)
+            and
+            job:sample_app_request_errors:ratio_rate30m > (6 * 0.01)
+          for: 15m
+          labels:
+            severity: warning
+            slo: sample-app-availability
+          annotations:
+            summary: Sample app is burning its error budget slowly
+            description: >-
+              Over both the last six hours and the last thirty minutes, the 5xx
+              ratio on the user path is above 6 times the 1 percent budget.
