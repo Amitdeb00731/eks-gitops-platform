@@ -45,6 +45,34 @@ spec:
               limits:
                 memory: 900Mi
         alertmanager:
+          # Route the SLO burn-rate alerts to email. On this demo cluster the
+          # smarthost is the in-cluster Mailpit sink, so the alert path is proven
+          # end to end with no external mail server and no stored credential. A
+          # real deployment would set smtp_smarthost to the organisation relay.
+          # Only alerts carrying slo=sample-app-availability are delivered; every
+          # other alert falls through to the null receiver.
+          config:
+            global:
+              resolve_timeout: 5m
+              smtp_smarthost: mailpit.monitoring.svc.cluster.local:1025
+              smtp_from: alertmanager@eks-gitops.local
+              smtp_require_tls: false
+            route:
+              receiver: "null"
+              group_by: ["alertname", "slo"]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 1h
+              routes:
+                - receiver: email-slo
+                  matchers:
+                    - slo = "sample-app-availability"
+            receivers:
+              - name: "null"
+              - name: email-slo
+                email_configs:
+                  - to: oncall@eks-gitops.local
+                    send_resolved: true
           alertmanagerSpec:
             retention: 2h
             resources:
