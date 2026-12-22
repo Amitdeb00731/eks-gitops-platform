@@ -1,0 +1,148 @@
+# Centralised observability, delivered the same way as everything else: a child
+# Application under the app-of-apps root. ArgoCD installs kube-prometheus-stack
+# (Prometheus, Grafana and Alertmanager) from its Helm chart and keeps it
+# reconciled to the values pinned here.
+#
+# The stack is trimmed for a single-node local cluster: short retention, in-memory
+# storage (no PersistentVolumes), small resource envelopes, and the control-plane
+# scrape jobs that kind does not expose turned off so there are no permanently
+# down targets. ServerSideApply is set because the Prometheus Operator CRDs are
+# too large for the client-side apply annotation.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 93.4.1
+    helm:
+      releaseName: kube-prometheus-stack
+      valuesObject:
+        prometheus:
+          prometheusSpec:
+            # Short retention and no persistent volume: this is a demonstration
+            # cluster, not a long-term store. Phase 5 is about the signals and
+            # the alerting path, not capacity.
+            retention: 2h
+            # Scrape ServiceMonitors, PodMonitors and PrometheusRules from any
+            # namespace, not only those carrying this release's label, so the
+            # sample app's metrics and the SLO rules added in later stages are
+            # picked up without special labelling.
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 900Mi
+        alertmanager:
+          # Route the SLO burn-rate alerts to email. On this demo cluster the
+          # smarthost is the in-cluster Mailpit sink, so the alert path is proven
+          # end to end with no external mail server and no stored credential. A
+          # real deployment would set smtp_smarthost to the organisation relay.
+          # Only alerts carrying slo=sample-app-availability are delivered; every
+          # other alert falls through to the null receiver.
+          config:
+            global:
+              resolve_timeout: 5m
+              smtp_smarthost: mailpit.monitoring.svc.cluster.local:1025
+              smtp_from: alertmanager@eks-gitops.local
+              smtp_require_tls: false
+            route:
+              receiver: "null"
+              group_by: ["alertname", "slo"]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 1h
+              routes:
+                - receiver: email-slo
+                  matchers:
+                    - slo = "sample-app-availability"
+            receivers:
+              - name: "null"
+              - name: email-slo
+                email_configs:
+                  - to: oncall@eks-gitops.local
+                    send_resolved: true
+          alertmanagerSpec:
+            retention: 2h
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+        grafana:
+          # The chart's well-known local default password is left in place. This
+          # Grafana is reachable only through a port-forward on the laptop, and a
+          # real deployment would wire it to SSO or a managed secret. No credential
+          # is committed here.
+          defaultDashboardsTimezone: browser
+          # Register Loki (in the logging namespace) as a Grafana data source so
+          # a release's logs are queryable in Explore beside its metrics. The URL
+          # targets the Loki Service pinned by fullnameOverride in the loki
+          # Application; the gateway is off, so traffic goes straight to it.
+          additionalDataSources:
+            - name: Loki
+              type: loki
+              uid: loki
+              access: proxy
+              url: http://loki.logging.svc.cluster.local:3100
+              jsonData:
+                maxLines: 1000
+          # Grafana 12's unified apiserver is memory-hungry at startup, so give
+          # it a full gigabyte limit; 256Mi and 512Mi both OOMKilled it within
+          # seconds. The local cluster has the headroom.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          sidecar:
+            # Load Grafana dashboards from ConfigMaps labelled grafana_dashboard,
+            # so the dashboards committed under observability/ in a later stage are
+            # version-controlled, not clicked together.
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+              labelValue: "1"
+              searchNamespace: ALL
+        # kind does not expose these control-plane components for scraping, so
+        # their scrape jobs are turned off to avoid permanently down targets.
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        kubeProxy:
+          enabled: false
+        nodeExporter:
+          enabled: true
+        kube-state-metrics:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

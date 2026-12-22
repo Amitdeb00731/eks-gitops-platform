@@ -1,0 +1,129 @@
+# The sample app's Grafana dashboard, committed as code. The Grafana sidecar
+# (enabled in the metrics stack, label grafana_dashboard="1") imports any
+# ConfigMap carrying this label as a dashboard, so the dashboard is
+# version-controlled and reconciled by ArgoCD rather than clicked together in the
+# UI and lost when the pod restarts.
+#
+# The two data sources are referenced through dashboard variables rather than
+# hard-coded UIDs, so Grafana binds each panel to the default Prometheus and the
+# Loki source without the manifest needing to know their generated identifiers.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-sample-app-slo
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  sample-app-slo.json: |
+    {
+      "annotations": { "list": [] },
+      "editable": true,
+      "schemaVersion": 39,
+      "tags": ["sample-app", "slo"],
+      "time": { "from": "now-1h", "to": "now" },
+      "title": "Sample App SLO",
+      "uid": "sample-app-slo",
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "label": "Prometheus",
+            "type": "datasource",
+            "query": "prometheus",
+            "current": {},
+            "hide": 0
+          },
+          {
+            "name": "loki",
+            "label": "Loki",
+            "type": "datasource",
+            "query": "loki",
+            "current": {},
+            "hide": 0
+          }
+        ]
+      },
+      "panels": [
+        {
+          "type": "stat",
+          "title": "Availability (last 5m)",
+          "gridPos": { "h": 6, "w": 6, "x": 0, "y": 0 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 90,
+              "max": 100,
+              "decimals": 2,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "red", "value": null },
+                  { "color": "orange", "value": 99 },
+                  { "color": "green", "value": 99.9 }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "${datasource}" },
+              "expr": "100 * (1 - (job:sample_app_request_errors:ratio_rate5m))"
+            }
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "Request rate by code (path /)",
+          "gridPos": { "h": 6, "w": 18, "x": 6, "y": 0 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "${datasource}" },
+              "expr": "sum by (code) (rate(sample_app_requests_total{path=\"/\"}[5m]))",
+              "legendFormat": "{{code}}"
+            }
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "Error-budget burn (5xx ratio on /)",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "${datasource}" },
+              "expr": "job:sample_app_request_errors:ratio_rate5m",
+              "legendFormat": "5m"
+            },
+            {
+              "refId": "B",
+              "datasource": { "type": "prometheus", "uid": "${datasource}" },
+              "expr": "job:sample_app_request_errors:ratio_rate1h",
+              "legendFormat": "1h"
+            }
+          ]
+        },
+        {
+          "type": "logs",
+          "title": "Sample app logs",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+          "datasource": { "type": "loki", "uid": "${loki}" },
+          "options": { "showTime": true, "wrapLogMessage": true, "enableLogDetails": true, "sortOrder": "Descending" },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "loki", "uid": "${loki}" },
+              "expr": "{namespace=\"sample-app\"}"
+            }
+          ]
+        }
+      ]
+    }

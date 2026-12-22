@@ -1,0 +1,45 @@
+# Three Services. The first is the stable entry point the demo curls. The canary
+# and stable Services are managed by Argo Rollouts: it rewrites their selectors to
+# the canary pods and the stable pods during a rollout, so the analysis can target
+# the new revision on its own. The base selector here is refined by the controller.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sample-app-rollout
+  labels:
+    app.kubernetes.io/name: sample-app-rollout
+spec:
+  selector:
+    app.kubernetes.io/name: sample-app-rollout
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sample-app-rollout-canary
+  labels:
+    app.kubernetes.io/name: sample-app-rollout
+spec:
+  selector:
+    app.kubernetes.io/name: sample-app-rollout
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sample-app-rollout-stable
+  labels:
+    app.kubernetes.io/name: sample-app-rollout
+spec:
+  selector:
+    app.kubernetes.io/name: sample-app-rollout
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

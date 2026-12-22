@@ -1,0 +1,122 @@
+# The log collector, delivered as a child Application alongside Loki. Grafana
+# Alloy runs as a DaemonSet (one pod per node) and tails every pod's container
+# logs from the node's /var/log/pods, relabels them with namespace, pod,
+# container and app, and writes them to Loki in-cluster.
+#
+# On this single-node kind cluster every pod is local, so no node filtering is
+# needed; a multi-node cluster would add a spec.nodeName field selector to the
+# discovery so each DaemonSet pod only tails its own node's files.
+#
+# Reading the node's log files needs root and the host /var/log mount. That is
+# the standard posture for a node log agent; a hardened alternative is the
+# Kubernetes API log source, which trades the host mount for broader API RBAC.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: alloy
+    targetRevision: 1.17.0
+    helm:
+      releaseName: alloy
+      valuesObject:
+        # Alloy ships no CRDs we need for log collection.
+        crds:
+          create: false
+        controller:
+          type: daemonset
+        alloy:
+          # Single node, so no clustered work distribution.
+          clustering:
+            enabled: false
+          mounts:
+            # Mount the host /var/log so the file source can read pod logs.
+            varlog: true
+          securityContext:
+            # Pod log files under /var/log/pods are root-owned; read as root.
+            runAsUser: 0
+            runAsGroup: 0
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          configMap:
+            content: |-
+              // Discover every pod in the cluster.
+              discovery.kubernetes "pods" {
+                role = "pod"
+              }
+
+              // Turn pod metadata into Loki labels and build the on-disk log
+              // path for each container.
+              discovery.relabel "pod_logs" {
+                targets = discovery.kubernetes.pods.targets
+
+                rule {
+                  source_labels = ["__meta_kubernetes_namespace"]
+                  target_label  = "namespace"
+                }
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_name"]
+                  target_label  = "pod"
+                }
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_container_name"]
+                  target_label  = "container"
+                }
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+                  target_label  = "app"
+                }
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+                  separator     = "/"
+                  action        = "replace"
+                  replacement   = "/var/log/pods/*$1/*.log"
+                  target_label  = "__path__"
+                }
+              }
+
+              // Resolve the glob to actual files on this node.
+              local.file_match "pod_logs" {
+                path_targets = discovery.relabel.pod_logs.output
+              }
+
+              // Tail the files and hand them to the processing stage.
+              loki.source.file "pod_logs" {
+                targets    = local.file_match.pod_logs.targets
+                forward_to = [loki.process.pod_logs.receiver]
+              }
+
+              // Stamp a cluster label on every line, then ship to Loki.
+              loki.process "pod_logs" {
+                stage.static_labels {
+                  values = {
+                    cluster = "eks-gitops-local",
+                  }
+                }
+                forward_to = [loki.write.default.receiver]
+              }
+
+              loki.write "default" {
+                endpoint {
+                  url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
+                }
+              }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

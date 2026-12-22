@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - rollout.yaml
+  - service.yaml
+  - analysistemplate.yaml
+  - podmonitor.yaml
+
+# The image the rollout runs, pinned to a tag that exists in the registry, so the
+# canary demonstration is independent of the CI promote loop that drives the
+# Phase 3 Deployment. This tag is the first build that carries the /metrics
+# endpoint the success-rate gate reads. A canary is triggered by changing this
+# pin or the app's environment, not by rebuilding the image.
+images:
+  - name: sample-app
+    newName: registry.gitlab.com/portfolio-group5140947/eks-gitops-platform/sample-app
+    newTag: "4c90e3a3"

@@ -1,0 +1,99 @@
+# Log aggregation, delivered as a child Application under the app-of-apps root,
+# the same pattern as the metrics stack. Grafana Loki runs in monolithic mode
+# with filesystem storage and no persistent volume: this is a demonstration
+# cluster where the point is the signal and the query path, not durable storage,
+# so logs live in the pod's own ephemeral disk and reset with it.
+#
+# Logs close the loop opened by the Prometheus canary gate. When a release is
+# aborted on its success-rate metric, the reason lives in the canary pod's own
+# error output, and that output is now queryable in Grafana next to the metric
+# that tripped the gate.
+#
+# fullnameOverride pins the Service name to "loki" so Alloy and Grafana have a
+# stable push and query target regardless of release naming.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://grafana-community.github.io/helm-charts
+    chart: loki
+    targetRevision: 20.2.1
+    helm:
+      releaseName: loki
+      valuesObject:
+        fullnameOverride: loki
+        # Monolithic (single-binary) mode: every Loki component runs in one
+        # process. The chart gates the scalable and distributed components on
+        # this value, so they are not rendered and need no replica overrides.
+        deploymentMode: Monolithic
+        loki:
+          # Single-tenant: no X-Scope-OrgID required on reads or writes.
+          auth_enabled: false
+          commonConfig:
+            # One replica, so the write path must not expect a quorum.
+            replication_factor: 1
+          storage:
+            type: filesystem
+          schemaConfig:
+            configs:
+              - from: "2024-04-01"
+                store: tsdb
+                object_store: filesystem
+                schema: v13
+                index:
+                  prefix: loki_index_
+                  period: 24h
+          limits_config:
+            # v13 + TSDB support structured metadata; enabling it keeps the
+            # write path from rejecting entries, and volume_enabled turns on the
+            # log-volume endpoint Grafana uses for the histogram above results.
+            allow_structured_metadata: true
+            volume_enabled: true
+        singleBinary:
+          replicas: 1
+          persistence:
+            # No PersistentVolume on this demo cluster; emptyDir is enough.
+            enabled: false
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              memory: 768Mi
+        # Monolithic mode still carries the simple-scalable components with
+        # nonzero default replicas, and the chart refuses to render the
+        # monolithic and simple-scalable shapes at once, so zero them here.
+        backend:
+          replicas: 0
+        read:
+          replicas: 0
+        write:
+          replicas: 0
+        # A single node does not need the nginx gateway, the memcached caches,
+        # the canary, or the Helm test pod. Turning them off keeps the footprint
+        # to one Loki pod.
+        gateway:
+          enabled: false
+        chunksCache:
+          enabled: false
+        resultsCache:
+          enabled: false
+        lokiCanary:
+          enabled: false
+        test:
+          enabled: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,73 @@
+# The gate the canary must pass before the rollout promotes past its first step.
+# It asks Prometheus for the new revision's HTTP success rate and judges the
+# rollout on it. This is the production pattern and the Phase 5 upgrade of the
+# Phase 4 health-check stand-in: the rollout is unchanged in shape, only the
+# analysis provider is now a real metric.
+#
+# The canary is identified by its rollouts-pod-template-hash, passed in as an
+# argument, so the query measures only the new revision and never the stable
+# pods. Prometheus keeps that label on the metric because the PodMonitor carries
+# it through (see podmonitor.yaml).
+#
+# The gate deliberately does not fail open. There are three outcomes:
+#   - data present and at or above the threshold -> Successful, the rollout
+#     promotes;
+#   - data present and below the threshold       -> Failed, the rollout aborts
+#     and returns all traffic to stable;
+#   - no data at all                             -> Inconclusive, which pauses
+#     the rollout for a human rather than promoting a canary that could not be
+#     measured.
+# A canary that serves only errors is the subtle case: it has no 2xx series, so
+# the numerator would be an empty vector and the whole ratio empty, which would
+# otherwise look like "no data". The numerator therefore falls back to vector(0),
+# so an all-failing canary yields a real 0 and counts as below the threshold,
+# while the denominator is left bare so a canary with genuinely no traffic still
+# yields an empty result and is Inconclusive.
+# That last case is what guards against a silently broken signal: a PodMonitor
+# that is not picked up, a missing hash label, or an image without /metrics all
+# produce no series, and none of them is allowed to pass unchecked. Up to two
+# empty samples at the start (before Prometheus has discovered and scraped the
+# new canary) are tolerated; a third is not.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-success-rate
+  labels:
+    app.kubernetes.io/name: sample-app-rollout
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: success-rate
+      # Wait for Prometheus to discover and scrape the brand-new canary before
+      # the first sample. Prometheus refreshes its PodMonitor targets roughly
+      # every thirty seconds, so a freshly created canary pod is not scraped for
+      # the first half minute, and with a one-minute rate window the query then
+      # needs two scrapes before it returns a value. The 45s initial delay, on
+      # top of the preceding 20s step pause, puts the first sample clear of that
+      # warm-up, so a healthy canary reads its true rate and a failing one reads
+      # near zero rather than empty. Five samples fifteen seconds apart keep
+      # measuring, and the whole analysis finishes within the rollout's 180s
+      # progress deadline.
+      initialDelay: 45s
+      count: 5
+      interval: 15s
+      # One below-threshold sample is tolerated; a second aborts the rollout and
+      # returns all traffic to stable.
+      failureLimit: 1
+      # Up to two stray empty samples during warm-up are tolerated; a third
+      # leaves the run Inconclusive, which pauses the rollout for review rather
+      # than promoting it blind.
+      inconclusiveLimit: 2
+      # Both conditions require data, so an empty result matches neither and the
+      # sample is Inconclusive rather than a pass. The && short-circuits, so
+      # result[0] is never read when there is no series.
+      successCondition: "len(result) > 0 && result[0] >= 0.95"
+      failureCondition: "len(result) > 0 && result[0] < 0.95"
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            (sum(rate(sample_app_requests_total{path="/",code=~"2..",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) or vector(0))
+            /
+            sum(rate(sample_app_requests_total{path="/",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
