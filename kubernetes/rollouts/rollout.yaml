@@ -71,9 +71,7 @@ spec:
           # progressively instead of all at once.
           env:
             - name: APP_VERSION
-              value: "v4"
-            - name: ERROR_RATE
-              value: "1"
+              value: "v5"
           ports:
             - name: http
               containerPort: 8080
