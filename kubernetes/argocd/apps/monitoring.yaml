@@ -59,6 +59,18 @@ spec:
           # real deployment would wire it to SSO or a managed secret. No credential
           # is committed here.
           defaultDashboardsTimezone: browser
+          # Register Loki (in the logging namespace) as a Grafana data source so
+          # a release's logs are queryable in Explore beside its metrics. The URL
+          # targets the Loki Service pinned by fullnameOverride in the loki
+          # Application; the gateway is off, so traffic goes straight to it.
+          additionalDataSources:
+            - name: Loki
+              type: loki
+              uid: loki
+              access: proxy
+              url: http://loki.logging.svc.cluster.local:3100
+              jsonData:
+                maxLines: 1000
           # Grafana 12's unified apiserver is memory-hungry at startup, so give
           # it a full gigabyte limit; 256Mi and 512Mi both OOMKilled it within
           # seconds. The local cluster has the headroom.
