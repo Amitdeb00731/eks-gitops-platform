@@ -4,7 +4,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+
 	"strings"
+
 	"testing"
 )
 
@@ -41,6 +43,7 @@ func TestRootReportsVersion(t *testing.T) {
 	}
 }
 
+
 // The success-rate gate reads this endpoint, so it must serve and must carry the
 // request counter once the app has handled a request.
 func TestMetricsEndpointExposesCounter(t *testing.T) {
@@ -75,3 +78,4 @@ func TestErrorRateInjectsFailures(t *testing.T) {
 		t.Fatalf("root status with ERROR_RATE=1 = %d, want %d", rec.Code, http.StatusInternalServerError)
 	}
 }
+

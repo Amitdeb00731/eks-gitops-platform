@@ -6,6 +6,7 @@
 # the binary is reproducible and carries the latest security fixes. The Trivy
 # stdlib gate fails the pipeline when this falls behind, which is how we caught
 # the 1.24 toolchain. Pinning by digest, not a tag, is what makes this
+
 # deterministic: even a patch tag like 1.27.5 can be re-pushed in the registry,
 # but a digest cannot, so the same commit always resolves to the same base image
 # and the same scan result. Bumping Go becomes a reviewed change to this digest.
@@ -13,6 +14,8 @@
 FROM golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+
+
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/app .

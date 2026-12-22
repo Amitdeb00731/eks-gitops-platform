@@ -2,6 +2,7 @@ module github.com/Amitdeb00731/eks-gitops-platform/sample-app
 
 go 1.27
 
+
 require github.com/prometheus/client_golang v1.25.0
 
 require (
@@ -14,3 +15,4 @@ require (
 	golang.org/x/sys v0.48.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
+
