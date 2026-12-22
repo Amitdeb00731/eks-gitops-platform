@@ -9,7 +9,9 @@ The question it answers is the one a bank platform team lives with: application
 teams push code all the time, so how does that code reach customers safely, with
 every change controlled, reversible, observed and auditable.
 
-**Status:** Phase 1 complete. See the phase table below.
+**Status:** Phases 1 to 5 complete. See the phase table below, and
+[`PROGRESS.md`](PROGRESS.md) for a full account of what has been delivered and proven
+so far.
 
 ## Why this exists
 
@@ -40,7 +42,7 @@ flowchart LR
   cfg --> argo[ArgoCD<br/>auto-sync]
   argo --> eks[EKS cluster<br/>Argo Rollouts canary]
   eks --> obs[Observability<br/>Prometheus, Grafana, Loki]
-  obs --> alert[Alertmanager<br/>Slack alerts]
+  obs --> alert[Alertmanager<br/>email alerts]
   obs -. metrics drive rollback .-> eks
 ```
 
@@ -74,10 +76,10 @@ running at the moment a reviewer looks.
 | Phase | Area | Tier | Status |
 | --- | --- | --- | --- |
 | 1 | Multi-environment Terraform foundation | Designed and validated | Complete |
-| 2 | EKS cluster and workload identity | Built live, briefly | Planned |
-| 3 | GitOps delivery (GitLab CI and ArgoCD) | Local and live | Planned |
-| 4 | Progressive delivery and rollback | Local | Planned |
-| 5 | Centralised observability | Local | Planned |
+| 2 | EKS cluster and workload identity | Built live, briefly | Complete |
+| 3 | GitOps delivery (GitLab CI and ArgoCD) | Local and live | Complete |
+| 4 | Progressive delivery and rollback | Local | Complete |
+| 5 | Centralised observability | Local | Complete |
 | 6 | Secrets management | Live, briefly | Planned |
 | 7 | Cost-optimisation automation | Designed | Planned |
 | 8 | Disaster recovery and backup | Designed and documented | Planned |
