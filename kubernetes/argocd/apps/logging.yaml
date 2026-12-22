@@ -66,6 +66,15 @@ spec:
               memory: 192Mi
             limits:
               memory: 768Mi
+        # Monolithic mode still carries the simple-scalable components with
+        # nonzero default replicas, and the chart refuses to render the
+        # monolithic and simple-scalable shapes at once, so zero them here.
+        backend:
+          replicas: 0
+        read:
+          replicas: 0
+        write:
+          replicas: 0
         # A single node does not need the nginx gateway, the memcached caches,
         # the canary, or the Helm test pod. Turning them off keeps the footprint
         # to one Loki pod.
