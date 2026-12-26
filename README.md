@@ -10,6 +10,14 @@ observability, secrets, cost and disaster-recovery stack, all defined as code.
 An interactive walkthrough: the architecture, every phase with how it was proven, the
 mechanisms that make it safe, and the controls mapped to industry frameworks.
 
+### 🧊 3D workflow scene: https://amitdeb00731.github.io/eks-gitops-platform/eks-3d-scene.html
+
+An animated, interactive 3D view of the delivery workflow, from a developer's commit to
+a running, watched, recoverable service. Play or pause each stage, step through them,
+and click any node to look closely. It is embedded on the live site above and also runs
+standalone at the link. (GitHub does not run scripts inside this README, so the scene
+only renders on the live site, not here.)
+
 The question it answers is the one a bank platform team lives with: application teams
 push code all the time, so how does that code reach customers safely, with every
 change controlled, reversible, observed and auditable.
