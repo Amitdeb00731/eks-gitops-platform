@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EKS GitOps platform — 3D workflow</title>
+<style>
+  :root{--accent:#2dd4bf;--accent2:#58a6ff;--text:#e6edf3;--muted:#9aa5b1;--panel:#161b22cc;--border:#30363d;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0d1117;overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--text)}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+  .hud{position:fixed;z-index:10;pointer-events:none}
+  .top{top:0;left:0;right:0;padding:16px 20px;background:linear-gradient(#0d1117dd,transparent)}
+  .top h1{margin:0;font-size:1.02rem;letter-spacing:-.01em}
+  .top h1 span{color:var(--accent)}
+  .top p{margin:4px 0 0;font-size:.8rem;color:var(--muted)}
+  .panel{position:fixed;z-index:11;left:20px;top:84px;width:320px;max-width:calc(100vw - 40px);
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 18px;backdrop-filter:blur(8px);pointer-events:auto}
+  .panel .step{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  .panel h2{margin:4px 0 8px;font-size:1.18rem;line-height:1.2}
+  .panel .lead{margin:0 0 10px;font-size:.92rem;color:var(--text)}
+  .panel ul{margin:0;padding-left:18px}
+  .panel li{font-size:.86rem;color:var(--muted);margin:5px 0;line-height:1.45}
+  @media(max-width:640px){.panel{top:auto;bottom:158px;width:calc(100vw - 32px);left:16px}}
+  .dock{left:0;right:0;bottom:0;padding:14px 16px 18px;background:linear-gradient(transparent,#0d1117f2 50%);pointer-events:none}
+  .dockin{max-width:860px;margin:0 auto;pointer-events:auto}
+  .scrub{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
+  .scrub button{width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:#161b22cc;color:var(--muted);
+    font-size:.82rem;font-weight:700;cursor:pointer;transition:.15s;padding:0}
+  .scrub button:hover{border-color:var(--accent);color:var(--text)}
+  .scrub button.on{background:var(--accent);color:#06121f;border-color:var(--accent)}
+  .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .btns button{pointer-events:auto;background:#161b22cc;border:1px solid var(--border);color:var(--text);
+    border-radius:9px;padding:8px 13px;font-size:.82rem;cursor:pointer;backdrop-filter:blur(6px);transition:.15s}
+  .btns button:hover{border-color:var(--accent)}
+  .btns button.key{background:var(--accent);color:#06121f;border-color:var(--accent)}
+  .hint{position:fixed;left:0;right:0;bottom:4px;text-align:center;font-size:.72rem;color:#6b7684;z-index:11;pointer-events:none}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:30px;text-align:center;color:var(--muted);z-index:20}
+</style>
+<script>
+  window.__sceneBoot = false;
+  window.addEventListener('error', function(ev){
+    if(window.__sceneBoot) return;
+    var el=document.getElementById('err');
+    if(el){ el.textContent='Could not load the 3D scene: '+((ev&&(ev.message||(ev.error&&ev.error.message)))||'the 3D library failed to load'); el.style.display='flex'; }
+  }, true);
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div class="hud top">
+  <h1>EKS <span>GitOps</span> platform — delivery workflow</h1>
+  <p>Drag to orbit · click a node to focus · use the controls to step through each stage</p>
+</div>
+
+<div class="panel" id="panel">
+  <div class="step" id="pStep">Stage 1 of 9</div>
+  <h2 id="pTitle">Foundation</h2>
+  <p class="lead" id="pLead"></p>
+  <ul id="pPoints"></ul>
+</div>
+
+<div class="hud dock">
+  <div class="dockin">
+    <div class="scrub" id="scrub"></div>
+    <div class="btns">
+      <button id="bPrev" title="Previous stage (left arrow)">◀ Prev</button>
+      <button id="bPlay" class="key" title="Play or pause the tour (space)">❚❚ Pause tour</button>
+      <button id="bNext" title="Next stage (right arrow)">Next ▶</button>
+      <button id="bFreeze" title="Freeze the flowing motion">Freeze motion</button>
+      <button id="bOver" title="Zoom back out">Overview</button>
+      <button id="bRot">Auto-rotate: on</button>
+    </div>
+  </div>
+</div>
+<div class="hint">left / right step stages · space play/pause · scroll to zoom</div>
+<div id="err">This scene needs WebGL. Try opening it in a desktop browser.</div>
+
+<script type="module">
+import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js';
+
+// minimal orbit controller with damped target + focus()
+class MiniOrbit{
+  constructor(cam,dom,target){
+    this.cam=cam; this.dom=dom;
+    this.target=target.clone(); this.gTarget=target.clone();
+    const off=cam.position.clone().sub(this.target);
+    this.radius=off.length(); this.gRadius=this.radius;
+    this.theta=Math.atan2(off.z,off.x); this.gTheta=this.theta;
+    this.phi=Math.acos(Math.min(1,Math.max(-1,off.y/this.radius))); this.gPhi=this.phi;
+    this.minR=10; this.maxR=95; this.minPhi=0.12; this.maxPhi=Math.PI*0.49;
+    this.autoRotate=true; this.autoSpeed=0.22; this.dragging=false; this._px=0; this._py=0;
+    dom.style.touchAction='none';
+    dom.addEventListener('pointerdown',e=>{this.dragging=true;this._px=e.clientX;this._py=e.clientY;});
+    addEventListener('pointermove',e=>{ if(!this.dragging)return;
+      this.gTheta-=(e.clientX-this._px)*0.005; this.gPhi-=(e.clientY-this._py)*0.005;
+      this.gPhi=Math.min(this.maxPhi,Math.max(this.minPhi,this.gPhi));
+      this._px=e.clientX;this._py=e.clientY;});
+    addEventListener('pointerup',()=>{this.dragging=false;});
+    dom.addEventListener('wheel',e=>{e.preventDefault();
+      this.gRadius*=(1+Math.sign(e.deltaY)*0.08);
+      this.gRadius=Math.min(this.maxR,Math.max(this.minR,this.gRadius));},{passive:false});
+  }
+  focus(pos,radius){ this.gTarget.copy(pos); if(radius) this.gRadius=Math.min(this.maxR,Math.max(this.minR,radius)); }
+  update(dt){
+    if(this.autoRotate && !this.dragging) this.gTheta-=this.autoSpeed*(dt||0.016);
+    this.theta+=(this.gTheta-this.theta)*0.10;
+    this.phi+=(this.gPhi-this.phi)*0.10;
+    this.radius+=(this.gRadius-this.radius)*0.08;
+    this.target.lerp(this.gTarget,0.08);
+    const s=Math.sin(this.phi), p=this.target;
+    this.cam.position.set(p.x+this.radius*s*Math.cos(this.theta), p.y+this.radius*Math.cos(this.phi), p.z+this.radius*s*Math.sin(this.theta));
+    this.cam.lookAt(p);
+  }
+}
+
+const COL = {
+  dev:0x58a6ff, ci:0xe3b341, git:0x9aa5b1, argo:0xef6f4b,
+  cluster:0x2dd4bf, obs:0xbc8cff, secret:0x3fb950, dr:0x58a6ff, cost:0xe3b341
+};
+
+// stages: [stepLabel, title, stationId, lead, bullets[], focusRadius]
+const STAGES = [
+  ['Stage 1','Foundation','cluster','Terraform brings up the AWS network and the EKS cluster, then tears it down.',
+    ['VPC, subnets and an EKS control plane defined as code','Brought up, proven, then destroyed the same day to control cost','The environment is reproducible, not clicked together'],22],
+  ['Stage 2','A developer commits','dev','Every change begins as a commit to Git, never a manual edit.',
+    ['The commit is the single trigger for the whole pipeline','Nothing reaches the cluster by hand'],15],
+  ['Stage 3','Build, scan and sign','ci','The pipeline tests the code, builds the image, scans it and signs it.',
+    ['Unit tests run first','Image built with Kaniko, no Docker daemon','Trivy fails the build on a fixable HIGH or CRITICAL CVE','cosign signs the image keylessly with OIDC'],18],
+  ['Stage 4','Git is the source of truth','git','The signed image reference and the Kubernetes manifests are committed back to Git.',
+    ['The desired state of the cluster lives in Git','Git is the only way a change gets in'],15],
+  ['Stage 5','Pull and self-heal','argo','ArgoCD pulls from Git and continuously syncs the cluster.',
+    ['It compares Git to the live cluster constantly','Drift is reverted automatically within seconds','Pull-based: the cluster reaches out, nothing is pushed in'],18],
+  ['Stage 6','Canary and rollback','cluster','Argo Rollouts runs a canary and automatically rolls back a bad version.',
+    ['A new version takes a small slice of traffic first','A Prometheus success-rate gate decides: promote or abort','A failing canary is rolled back with no human action'],22],
+  ['Stage 7','Watch and alert','obs','Prometheus and Grafana watch the service and an SLO alert reaches on-call.',
+    ['Metrics, logs via Loki, and dashboards as code','A 99% SLO burn-rate alert fires on sustained errors','The alert was proven to reach an inbox end to end'],18],
+  ['Stage 8','Secrets and backup','secret','Secrets are pulled from AWS Secrets Manager; Velero backs up and restores.',
+    ['Workloads read secrets via IRSA, none stored in Git','Velero backup and a timed restore drill proven','Disaster recovery is tested, not assumed'],15],
+  ['Stage 9','Cost and controls','cost','A cost guard flags idle resources and the whole build is mapped to controls.',
+    ['A read-only detector finds idle EC2, EBS and unused IPs','Mapped to NIST SSDF, SOX ITGC and UK PRA/FCA','Reported for a risk and governance audience'],15]
+];
+
+let renderer, scene, camera, controls, clock;
+const pulses = [];
+const stations = {};
+let motionPlaying = true;
+let tourPlaying = true;
+let autoRotate = true;
+let cur = 0, tourT = 0;
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+
+const app = document.getElementById('app');
+
+function init(){
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0d1117);
+  scene.fog = new THREE.Fog(0x0d1117, 60, 125);
+
+  camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 400);
+  camera.position.set(0, 26, 46);
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth, innerHeight);
+  app.appendChild(renderer.domElement);
+
+  controls = new MiniOrbit(camera, renderer.domElement, new THREE.Vector3(-1,3,0));
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(12,26,16); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x2dd4bf, 0.5); rim.position.set(-18,10,-14); scene.add(rim);
+
+  const grid = new THREE.GridHelper(140, 56, 0x1b2430, 0x161b22);
+  grid.position.y=-0.02; scene.add(grid);
+  clock = new THREE.Clock();
+
+  mkStation('dev',     'Developer',       -26, 0,   COL.dev,     'box');
+  mkStation('ci',      'GitLab CI',       -16, 0,   COL.ci,      'ci');
+  mkStation('git',     'Git repo',         -6, 0,   COL.git,     'box');
+  mkStation('argo',    'ArgoCD',            4, 0,   COL.argo,    'octa');
+  mkStation('cluster', 'Kubernetes',       15, 0,   COL.cluster, 'cluster');
+  mkStation('obs',     'Observability',    26, 0,   COL.obs,     'box');
+  mkStation('secret',  'AWS Secrets Mgr',  15, -9,  COL.secret,  'small');
+  mkStation('dr',      'Velero DR',        22,  8,  COL.dr,      'small');
+  mkStation('cost',    'Cost guard',        9,  8,  COL.cost,    'small');
+
+  link('dev','ci',COL.dev,3); link('ci','git',COL.ci,3); link('git','argo',COL.git,3);
+  link('argo','cluster',COL.argo,4); link('cluster','obs',COL.cluster,3);
+  arcLink('argo','cluster',COL.cluster,2);
+  link('secret','cluster',COL.secret,2); link('dr','cluster',COL.dr,2); link('cost','cluster',COL.cost,2);
+
+  addEventListener('resize', onResize);
+  bindUI();
+  buildScrub();
+  selectStage(0, false);
+}
+
+function pos(id){ return stations[id].group.position; }
+
+function mkStation(id,label,x,z,color,kind){
+  const g=new THREE.Group(); g.position.set(x,0,z); g.userData.stationId=id;
+  const ped=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.9,0.5,6),
+     new THREE.MeshStandardMaterial({color:0x161b22,metalness:.2,roughness:.8}));
+  ped.position.y=0.25; g.add(ped);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.7,0.06,8,40),
+     new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.55}));
+  ring.rotation.x=Math.PI/2; ring.position.y=0.52; g.add(ring);
+  const mat=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.35,metalness:.3,roughness:.4});
+  let core;
+  if(kind==='cluster'){
+    core=new THREE.Group();
+    for(let i=0;i<7;i++){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.9,0.9),mat.clone());
+      const a=i/7*Math.PI*2; b.position.set(Math.cos(a)*1.5,1.3+(i%2)*0.9,Math.sin(a)*1.5); core.add(b); }
+    const c=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.1,1.1),mat.clone()); c.position.y=1.9; core.add(c);
+  } else if(kind==='ci'){
+    core=new THREE.Group();
+    for(let i=0;i<3;i++){ const c=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.5,20),mat.clone()); c.position.y=1.0+i*0.65; core.add(c); }
+  } else if(kind==='octa'){ core=new THREE.Mesh(new THREE.OctahedronGeometry(1.5),mat); core.position.y=2.0; }
+  else if(kind==='small'){ core=new THREE.Mesh(new THREE.IcosahedronGeometry(0.95,0),mat); core.position.y=1.4; }
+  else { core=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.7,1.7),mat); core.position.y=1.6; }
+  g.add(core);
+  g.add(makeLabel(label,color));
+  scene.add(g);
+  stations[id]={group:g,core,baseColor:color,kind};
+}
+
+function makeLabel(text,color){
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=128;
+  const ctx=cv.getContext('2d');
+  ctx.font='bold 54px -apple-system,Segoe UI,Roboto,sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  const w=ctx.measureText(text).width+46;
+  ctx.fillStyle='rgba(13,17,23,0.72)'; roundRect(ctx,(512-w)/2,30,w,68,16); ctx.fill();
+  ctx.fillStyle='#'+color.toString(16).padStart(6,'0'); ctx.fillText(text,256,66);
+  const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
+  sp.scale.set(8,2,1); sp.position.y=4.8; return sp;
+}
+function roundRect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+
+function link(a,b,color,count){
+  const pa=pos(a).clone(), pb=pos(b).clone();
+  pa.y+=stations[a].kind==='small'?1.4:2.2; pb.y+=stations[b].kind==='small'?1.4:2.2;
+  const mid=pa.clone().add(pb).multiplyScalar(0.5); mid.y+=2.4;
+  const curve=new THREE.QuadraticBezierCurve3(pa,mid,pb);
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve,30,0.06,8,false),
+    new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.28})));
+  addPulses(curve,color,count||3,0.16,false);
+}
+function arcLink(a,b,color,count){
+  const pa=pos(a).clone(), pb=pos(b).clone(); pa.y+=3.4; pb.y+=3.4;
+  const mid=pa.clone().add(pb).multiplyScalar(0.5); mid.y+=7; mid.z-=6;
+  const curve=new THREE.QuadraticBezierCurve3(pb,mid,pa);
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve,40,0.05,8,false),
+    new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.18})));
+  addPulses(curve,color,count||2,0.12,true);
+}
+function addPulses(curve,color,count,speed,dim){
+  const geo=new THREE.SphereGeometry(dim?0.17:0.22,12,12);
+  for(let i=0;i<count;i++){
+    const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color}));
+    m.add(new THREE.Mesh(new THREE.SphereGeometry(dim?0.34:0.44,12,12),
+      new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.3})));
+    scene.add(m);
+    pulses.push({curve,mesh:m,speed:speed*(dim?0.8:1),offset:i/count});
+  }
+}
+
+// ---- UI / stage control ----
+function buildScrub(){
+  const s=document.getElementById('scrub');
+  STAGES.forEach((st,i)=>{ const b=document.createElement('button'); b.textContent=i+1;
+    b.title=st[1]; b.onclick=()=>{ selectStage(i,true); setTour(false); }; s.appendChild(b); });
+}
+function selectStage(i,focus){
+  cur=(i+STAGES.length)%STAGES.length; tourT=0;
+  const st=STAGES[cur];
+  document.getElementById('pStep').textContent='Stage '+(cur+1)+' of '+STAGES.length;
+  document.getElementById('pTitle').textContent=st[1];
+  document.getElementById('pLead').textContent=st[3];
+  const ul=document.getElementById('pPoints'); ul.innerHTML='';
+  st[4].forEach(p=>{ const li=document.createElement('li'); li.textContent=p; ul.appendChild(li); });
+  [...document.getElementById('scrub').children].forEach((n,k)=>n.classList.toggle('on',k===cur));
+  if(focus!==false && controls){ const g=stations[st[2]].group.position; controls.focus(new THREE.Vector3(g.x,g.y+2.4,g.z), st[5]); }
+}
+function setTour(on){ tourPlaying=on;
+  const b=document.getElementById('bPlay'); b.textContent=on?'❚❚ Pause tour':'▶ Play tour'; b.classList.toggle('key',on); }
+function bindUI(){
+  document.getElementById('bPrev').onclick=()=>{ selectStage(cur-1,true); setTour(false); };
+  document.getElementById('bNext').onclick=()=>{ selectStage(cur+1,true); setTour(false); };
+  document.getElementById('bPlay').onclick=()=>setTour(!tourPlaying);
+  document.getElementById('bFreeze').onclick=e=>{ motionPlaying=!motionPlaying; e.target.textContent=motionPlaying?'Freeze motion':'Resume motion'; e.target.classList.toggle('key',!motionPlaying); };
+  document.getElementById('bOver').onclick=()=>{ setTour(false); controls.focus(new THREE.Vector3(-1,3,0),46); };
+  document.getElementById('bRot').onclick=e=>{ autoRotate=!autoRotate; controls.autoRotate=autoRotate; e.target.textContent='Auto-rotate: '+(autoRotate?'on':'off'); };
+  addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'){ selectStage(cur+1,true); setTour(false); }
+    else if(e.key==='ArrowLeft'){ selectStage(cur-1,true); setTour(false); }
+    else if(e.code==='Space'){ e.preventDefault(); setTour(!tourPlaying); }
+  });
+  const dom=renderer.domElement; let dx=0,dy=0;
+  dom.addEventListener('pointerdown',e=>{dx=e.clientX;dy=e.clientY;});
+  dom.addEventListener('pointerup',e=>{ if(Math.hypot(e.clientX-dx,e.clientY-dy)<6) pick(e); });
+}
+function pick(e){
+  const r=renderer.domElement.getBoundingClientRect();
+  mouse.x=((e.clientX-r.left)/r.width)*2-1; mouse.y=-((e.clientY-r.top)/r.height)*2+1;
+  ray.setFromCamera(mouse,camera);
+  const hits=ray.intersectObjects(scene.children,true);
+  for(const h of hits){ let o=h.object; while(o){ if(o.userData&&o.userData.stationId){ gotoStation(o.userData.stationId); return; } o=o.parent; } }
+}
+function gotoStation(id){ const i=STAGES.findIndex(s=>s[2]===id); if(i>=0){ selectStage(i,true); setTour(false); } }
+
+function onResize(){ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); }
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=clock.getDelta(), t=clock.elapsedTime;
+  if(motionPlaying){
+    for(const p of pulses){ const u=((t*p.speed)+p.offset)%1; p.curve.getPointAt(u,p.mesh.position);
+      p.mesh.scale.setScalar(0.7+0.4*Math.sin(u*6.28+t*4)); }
+  }
+  if(tourPlaying){ tourT+=dt; if(tourT>4.2){ selectStage(cur+1,true); } }
+  const active=STAGES[cur][2];
+  for(const id in stations){ const s=stations[id], on=(id===active);
+    eachMat(s.core,m=>{ if(m.emissiveIntensity!==undefined) m.emissiveIntensity+=((on?1.15:0.28)-m.emissiveIntensity)*0.08; });
+    const sc=on?1.14:1.0; s.core.scale.setScalar(s.core.scale.x+(sc-s.core.scale.x)*0.1);
+    s.group.children.forEach(c=>{ if(c.isMesh && c.geometry.type==='TorusGeometry') c.material.opacity=on?1:0.4; });
+  }
+  if(stations.cluster) stations.cluster.core.rotation.y+=dt*0.3;
+  if(stations.argo) stations.argo.core.rotation.y+=dt*0.6;
+  controls.update(dt);
+  renderer.render(scene,camera);
+}
+function eachMat(obj,fn){ obj.traverse(o=>{ if(o.material) fn(o.material); }); }
+
+// bootstrap last, so all declarations above are initialised
+try { init(); window.__sceneBoot=true; animate(); }
+catch(e){ const el=document.getElementById('err'); el.textContent='Could not start the 3D scene: '+(e&&e.message?e.message:e); el.style.display='flex'; console.error(e); }
+</script>
+</body>
+</html>
