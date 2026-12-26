@@ -64,6 +64,18 @@ data "aws_iam_policy_document" "external_secrets" {
   }
 }
 
+# A customer-managed policy, attached to the role through the irsa module's
+# policy_arns input. This mirrors the load balancer controller and, unlike an
+# inline policy, keeps the role's count known at plan time: the policy document
+# references the secret and key ARNs, which are only known after apply, so an
+# inline count (null-or-not on the document) cannot be resolved during plan,
+# whereas the length of a one-element policy_arns list always can.
+resource "aws_iam_policy" "external_secrets" {
+  name        = "${var.environment}-external-secrets-sample-app"
+  description = "Read only the sample app secret, decrypt only via Secrets Manager."
+  policy      = data.aws_iam_policy_document.external_secrets.json
+}
+
 # The role the External Secrets operator assumes for this store, pinned by the
 # OIDC trust to exactly one service account: sample-app:secrets-sa.
 module "irsa_external_secrets" {
@@ -73,5 +85,5 @@ module "irsa_external_secrets" {
   oidc_provider_arn          = module.eks.oidc_provider_arn
   oidc_issuer_url            = module.eks.cluster_oidc_issuer_url
   namespace_service_accounts = ["sample-app:secrets-sa"]
-  inline_policy_json         = data.aws_iam_policy_document.external_secrets.json
+  policy_arns                = [aws_iam_policy.external_secrets.arn]
 }
