@@ -1,37 +1,42 @@
 # eks-gitops-platform
 
-A production-style delivery platform for a corporate bank. It provisions AWS EKS
-with Terraform, delivers change through GitLab CI and ArgoCD, rolls releases out
-gradually with automated rollback, and runs a centralised observability,
-secrets, cost and disaster-recovery stack, all defined as code.
+A production-style delivery platform for a corporate bank, built and proven end to
+end. It provisions AWS EKS with Terraform, delivers change through GitLab CI and
+ArgoCD, rolls releases out gradually with automated rollback, and runs a centralised
+observability, secrets, cost and disaster-recovery stack, all defined as code.
 
-The question it answers is the one a bank platform team lives with: application
-teams push code all the time, so how does that code reach customers safely, with
-every change controlled, reversible, observed and auditable.
+### ▶ Live portfolio site: https://amitdeb00731.github.io/eks-gitops-platform/
 
-**Status:** Phases 1 to 9 complete; the build is finished. See the phase table below,
-and [`PROGRESS.md`](PROGRESS.md) for a full account of what has been delivered and
-proven, and [`report/`](report/) for the operator runbook, controls mapping and
-business report.
+An interactive walkthrough: the architecture, every phase with how it was proven, the
+mechanisms that make it safe, and the controls mapped to industry frameworks.
 
-## Why this exists
+The question it answers is the one a bank platform team lives with: application teams
+push code all the time, so how does that code reach customers safely, with every
+change controlled, reversible, observed and auditable.
 
-A corporate and investment bank runs most of its services on a shared platform.
-The platform team is accountable for four things that also sit at the centre of
+## Start here
+
+| If you are a... | Read |
+| --- | --- |
+| Recruiter or reviewer, short on time | the [live site](https://amitdeb00731.github.io/eks-gitops-platform/), then [`PROGRESS.md`](PROGRESS.md) |
+| Risk, audit or governance reader | [`report/business-report.md`](report/business-report.md) and [`report/controls-mapping.md`](report/controls-mapping.md) |
+| Engineer who wants to run it | [`docs/`](docs/) and the "Run the local tier" section below |
+| Operator | [`report/runbook.md`](report/runbook.md) |
+
+## What it demonstrates
+
+A corporate and investment bank runs most of its services on a shared platform. The
+platform team is accountable for four things that also sit at the centre of
 cloud-security and technology-risk work:
 
 - **Safe change.** Code reaches production only through a controlled, auditable
-  pipeline, never by hand. This is the core of SOX IT general controls and
-  segregation of duties.
-- **Reversibility.** Progressive delivery with automated rollback stops a bad
-  change reaching every customer at once.
+  pipeline, never by hand.
+- **Reversibility.** Progressive delivery with automated rollback stops a bad change
+  reaching every customer at once.
 - **Resilience.** The platform is observed against service-level objectives, so
   failures are seen before customers feel them, and it can recover from loss.
-- **Least privilege and auditability.** Infrastructure, access and policy are
-  defined as code, reviewed and scanned before they are applied, and every
-  action is logged.
-
-This build demonstrates those properties end to end.
+- **Least privilege and auditability.** Infrastructure, access and policy are defined
+  as code, reviewed and scanned before they are applied, and every action is logged.
 
 ## Architecture
 
@@ -47,31 +52,24 @@ flowchart LR
   obs -. metrics drive rollback .-> eks
 ```
 
-A developer's commit never reaches production by hand. It runs through the
-pipeline, is deployed to the cluster by ArgoCD from Git, rolled out gradually,
-and watched, with bad metrics triggering an automatic rollback.
+A developer's commit never reaches production by hand. It runs through the pipeline,
+is deployed to the cluster by ArgoCD from Git, rolled out gradually, and watched, with
+bad metrics triggering an automatic rollback.
 
 ## How it is proven, and at what cost
 
-A permanently running multi-cluster EKS estate would cost well over 150 US
-dollars a month and would not fit a development laptop. This build does not run
-one. It proves the platform in three tiers, and every deliverable is labelled
-with its tier:
+A permanently running multi-cluster EKS estate would cost well over 150 US dollars a
+month and would not fit a development laptop. This build does not run one. It proves
+the platform in three tiers, and every deliverable is labelled with its tier:
 
-- **Built live, briefly.** One real EKS cluster is brought up from Terraform,
-  used to capture genuine AWS evidence (a load balancer, IAM roles for service
-  accounts, ArgoCD syncing from Git, one real rollout, the secrets pull path),
-  then destroyed the same day. The cost is a few dollars, not a monthly bill.
-- **Proven locally, at zero cost.** The Kubernetes layer (ArgoCD, Argo Rollouts,
-  Prometheus, Grafana, Loki, Alertmanager, Velero) runs on a local kind or k3d
-  cluster.
-- **Designed and documented.** Multi-environment separation, the database side of
-  disaster recovery and parts of the cost automation are written as Terraform and
-  runbooks, proven with validate, plan and a policy scan, and not left applied.
+- **Built live, briefly.** One real EKS cluster is brought up from Terraform, used to
+  capture genuine AWS evidence, then destroyed the same day.
+- **Proven locally, at zero cost.** The Kubernetes layer runs on a local kind cluster.
+- **Designed and documented.** Multi-environment separation and the database side of
+  disaster recovery are written as code and runbooks and validated, not left applied.
 
 The repository is the deliverable. All code, manifests, pipelines, policies,
-dashboards and runbooks are real and committed, whether or not a given layer is
-running at the moment a reviewer looks.
+dashboards and runbooks are real and committed.
 
 ## Phases
 
@@ -87,9 +85,12 @@ running at the moment a reviewer looks.
 | 8 | Disaster recovery and backup | Proven locally | Complete |
 | 9 | Reporting and governance | Written | Complete |
 
+See [`PROGRESS.md`](PROGRESS.md) for the full phase-by-phase account.
+
 ## Repository layout
 
 ```
+index.html      the interactive portfolio site (served by GitHub Pages)
 terraform/      modules, per-environment overlays, policy config
 kubernetes/     application base, ArgoCD definitions, Argo Rollouts specs
 helm/           values for the observability stack
@@ -102,25 +103,33 @@ evidence/       per-phase outputs and screenshots
 report/         platform runbook, controls mapping, business report, ADR summary
 ```
 
-## Running the local tier
+## Run the local tier
 
-The local tier needs Docker, kind or k3d, kubectl, Helm and the ArgoCD CLI. Each
-phase guide under `docs/` lists its own steps. Nothing in the local tier touches
-AWS or costs money.
+The local tier needs Docker, kind, kubectl, Helm and the ArgoCD CLI. Each phase guide
+under `docs/` lists its own steps. Nothing in the local tier touches AWS or costs
+money.
 
-## Cost and safety
-
-- One EKS cluster is only ever brought up for a single evidence run and destroyed
-  the same day, following the teardown checklist in `docs/02-eks-cluster.md`.
-- Terraform owns every billable resource, so `terraform destroy` removes them.
-- No secret is ever committed. `.gitignore` covers state, kubeconfig and `.env`,
-  and a secret scan runs in the pipeline.
+```bash
+kind create cluster --name gitops
+kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl apply -f kubernetes/argocd/root.yaml
+kubectl -n argocd get applications
+```
 
 ## Standards
 
-The controls map to the NIST Secure Software Development Framework, SOX IT
-general controls, and the operational-resilience expectations of the UK PRA and
-FCA. The mapping is in `report/controls-mapping.md`.
+The controls map to the NIST Secure Software Development Framework, SOX IT general
+controls, and the operational-resilience expectations of the UK PRA and FCA. The full
+mapping, cited to evidence, is in [`report/controls-mapping.md`](report/controls-mapping.md).
+
+## A note on scope and records
+
+GitLab CI and ArgoCD are the live source of truth; this repository is the portfolio
+presentation. The detailed engineering lab notes (the gritty troubleshooting logs) are
+kept in the private working record rather than here, so this repository reads as a
+clean project demonstration. Every claim is labelled with the tier at which it was
+proven, and nothing claims more than the committed evidence supports.
 
 ## Licence
 

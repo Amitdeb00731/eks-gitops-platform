@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EKS GitOps Platform — a bank-style delivery platform</title>
+<meta name="description" content="A production-style delivery platform for a corporate bank: infrastructure as code, GitOps delivery, progressive rollback, observability with a real SLO gate, managed secrets, cost governance and a rehearsed disaster-recovery drill.">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c232c; --border:#30363d;
+    --text:#e6edf3; --muted:#9aa5b1; --accent:#58a6ff; --accent2:#2dd4bf;
+    --live:#e3b341; --local:#2dd4bf; --design:#bc8cff; --written:#58a6ff;
+    --ok:#3fb950; --radius:14px; --max:1080px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
+  h1,h2,h3{line-height:1.25;font-weight:700}
+  h2{font-size:1.6rem;margin:0 0 6px}
+  .section{padding:64px 0;border-top:1px solid var(--border)}
+  .section .lead{color:var(--muted);max-width:70ch;margin:0 0 28px}
+  /* nav */
+  nav{position:sticky;top:0;z-index:50;background:rgba(13,17,23,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+  nav .wrap{display:flex;align-items:center;gap:18px;height:56px}
+  nav .brand{font-weight:700;margin-right:auto;font-size:.98rem}
+  nav .brand span{color:var(--accent2)}
+  nav a.link{color:var(--muted);font-size:.9rem}
+  nav a.link:hover{color:var(--text);text-decoration:none}
+  nav .ghb{border:1px solid var(--border);padding:6px 12px;border-radius:8px;color:var(--text);font-size:.85rem}
+  @media(max-width:760px){nav a.link{display:none}}
+  /* hero */
+  .hero{padding:72px 0 56px;background:
+    radial-gradient(1000px 420px at 78% -8%,rgba(45,212,191,.16),transparent 60%),
+    radial-gradient(760px 360px at 8% 0%,rgba(88,166,255,.14),transparent 55%)}
+  .hero .kick{color:var(--accent2);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:.78rem;margin-bottom:14px}
+  .hero h1{font-size:2.7rem;margin:0 0 16px;letter-spacing:-.02em}
+  @media(max-width:620px){.hero h1{font-size:2rem}}
+  .hero p.sub{font-size:1.18rem;color:var(--muted);max-width:66ch;margin:0 0 26px}
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 30px}
+  .chip{background:var(--panel);border:1px solid var(--border);border-radius:999px;padding:8px 15px;font-size:.86rem}
+  .chip b{color:var(--accent2)}
+  .btns{display:flex;flex-wrap:wrap;gap:12px}
+  .btn{display:inline-block;padding:11px 20px;border-radius:10px;font-weight:600;font-size:.92rem}
+  .btn.primary{background:var(--accent);color:#06121f}
+  .btn.primary:hover{text-decoration:none;filter:brightness(1.08)}
+  .btn.ghost{border:1px solid var(--border);color:var(--text)}
+  .btn.ghost:hover{text-decoration:none;border-color:var(--accent)}
+  .note{font-size:.82rem;color:var(--muted);margin-top:16px}
+  /* cards grid */
+  .grid{display:grid;gap:16px}
+  .grid.cols4{grid-template-columns:repeat(4,1fr)}
+  .grid.cols3{grid-template-columns:repeat(3,1fr)}
+  .grid.cols2{grid-template-columns:repeat(2,1fr)}
+  @media(max-width:860px){.grid.cols4,.grid.cols3{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.grid.cols4,.grid.cols3,.grid.cols2{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+  .card h3{margin:0 0 8px;font-size:1.04rem}
+  .card p{margin:0;color:var(--muted);font-size:.92rem}
+  .card .ico{font-size:1.4rem;margin-bottom:8px;display:block}
+  /* diagram panels */
+  .diagram{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:22px;overflow:auto}
+  .mermaid{display:flex;justify-content:center}
+  figcaption{color:var(--muted);font-size:.85rem;margin-top:10px;text-align:center}
+  /* phase explorer */
+  .rail{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 14px}
+  .pnode{flex:0 0 auto;min-width:112px;cursor:pointer;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:left;transition:.15s;color:var(--text)}
+  .pnode:hover{border-color:var(--accent)}
+  .pnode.active{border-color:var(--accent);background:var(--panel2);box-shadow:0 0 0 1px var(--accent) inset}
+  .pnode .n{font-size:.74rem;color:var(--muted)}
+  .pnode .t{font-weight:600;font-size:.86rem;margin-top:2px}
+  .pnode .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-top:9px}
+  .detail{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:26px;margin-top:6px}
+  .detail .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .detail h3{margin:0;font-size:1.3rem}
+  .tier{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:999px;border:1px solid}
+  .tier.live{color:var(--live);border-color:var(--live)}
+  .tier.local{color:var(--local);border-color:var(--local)}
+  .tier.design{color:var(--design);border-color:var(--design)}
+  .tier.written{color:var(--written);border-color:var(--written)}
+  .detail .goal{color:var(--muted);margin:4px 0 18px}
+  .dl{display:grid;grid-template-columns:120px 1fr;gap:10px 18px}
+  @media(max-width:560px){.dl{grid-template-columns:1fr}.dl dt{margin-top:8px}}
+  .dl dt{font-weight:600;color:var(--accent2);font-size:.9rem}
+  .dl dd{margin:0;color:var(--text);font-size:.95rem}
+  .dl dd.finding{color:#f0d98c}
+  /* legend */
+  .legend{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 22px;font-size:.85rem;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+  /* table */
+  .tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius)}
+  table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:620px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{background:var(--panel2);color:var(--text);font-weight:600;position:sticky;top:0}
+  td{color:var(--muted)}
+  td b{color:var(--text);font-weight:600}
+  /* code */
+  pre{background:#0a0e14;border:1px solid var(--border);border-radius:12px;padding:18px;overflow:auto;font-size:.84rem;line-height:1.55}
+  code{font-family:"SF Mono",Menlo,Consolas,monospace}
+  pre code{color:#c9d1d9}
+  .cmt{color:#6e7681}
+  /* footer */
+  footer{border-top:1px solid var(--border);padding:40px 0 60px;color:var(--muted);font-size:.9rem}
+  footer .stack{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}
+  footer .stack span{background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:4px 10px;font-size:.8rem;color:var(--text)}
+  .scope{background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--accent2);border-radius:10px;padding:16px 18px;margin:8px 0 24px;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <div class="brand">EKS <span>GitOps</span> Platform</div>
+    <a class="link" href="#why">Why</a>
+    <a class="link" href="#architecture">Architecture</a>
+    <a class="link" href="#phases">Phases</a>
+    <a class="link" href="#diagrams">How it works</a>
+    <a class="link" href="#controls">Controls</a>
+    <a class="link" href="#reproduce">Run it</a>
+    <a class="ghb" href="https://github.com/Amitdeb00731/eks-gitops-platform" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kick">Cloud platform · GitOps · Technology risk</div>
+    <h1>A bank-style GitOps delivery platform, built and proven end to end</h1>
+    <p class="sub">How a developer's change reaches customers safely: controlled through a pipeline, delivered by GitOps, released gradually with automatic rollback, watched against a service-level objective, and recoverable from loss. Built on AWS EKS, entirely as code.</p>
+    <div class="chips">
+      <div class="chip"><b>9</b> phases, built and proven</div>
+      <div class="chip"><b>3</b> honest proof tiers</div>
+      <div class="chip"><b>~4s</b> disaster-recovery restore</div>
+      <div class="chip"><b>99%</b> availability SLO with burn-rate alerts</div>
+      <div class="chip">supply chain <b>scanned + signed</b></div>
+    </div>
+    <div class="btns">
+      <a class="btn primary" href="#phases">Explore the build</a>
+      <a class="btn ghost" href="https://github.com/Amitdeb00731/eks-gitops-platform" target="_blank" rel="noopener">View the repository</a>
+    </div>
+    <p class="note">The repository is the deliverable. Every pipeline, manifest, policy, dashboard and runbook is real and committed. Each piece is labelled with how it was proven: on live AWS, on a local cluster, or by validated design.</p>
+  </div>
+</header>
+
+<section class="section" id="why">
+  <div class="wrap">
+    <h2>The question it answers</h2>
+    <p class="lead">A corporate bank runs most of its services on a shared platform. The platform team is accountable for four things that sit at the centre of cloud-security and technology-risk work. This build demonstrates each one.</p>
+    <div class="grid cols4">
+      <div class="card"><span class="ico">🔒</span><h3>Safe change</h3><p>Code reaches production only through a controlled, auditable pipeline, never by hand. This is the core of change management and segregation of duties.</p></div>
+      <div class="card"><span class="ico">↩️</span><h3>Reversibility</h3><p>Progressive delivery with automated rollback stops a bad change reaching every customer at once.</p></div>
+      <div class="card"><span class="ico">📈</span><h3>Resilience</h3><p>The platform is watched against service-level objectives, so failures are seen before customers feel them, and it recovers from loss.</p></div>
+      <div class="card"><span class="ico">🧾</span><h3>Least privilege &amp; audit</h3><p>Infrastructure, access and policy are defined as code, reviewed and scanned before they apply, and every action is logged.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="architecture">
+  <div class="wrap">
+    <h2>Architecture</h2>
+    <p class="lead">A commit never reaches production by hand. It runs through continuous integration, is delivered to the cluster by ArgoCD from Git, rolled out gradually, and watched, with bad metrics driving an automatic rollback.</p>
+    <figure class="diagram">
+      <div class="mermaid">
+flowchart LR
+  dev["Developer push"] --> ci["GitLab CI<br/>test · build · scan · sign"]
+  ci --> reg["Signed image<br/>in registry"]
+  reg --> git["Config in Git<br/>image tag bumped"]
+  git --> argo["ArgoCD<br/>auto-sync + self-heal"]
+  argo --> eks["EKS / Kubernetes<br/>Argo Rollouts canary"]
+  eks --> obs["Observability<br/>Prometheus · Grafana · Loki"]
+  obs --> al["Alertmanager<br/>email alerts"]
+  obs -. "metrics gate the rollout" .-> eks
+  classDef b fill:#161b22,stroke:#30363d,color:#e6edf3,rx:6,ry:6;
+  class dev,ci,reg,git,argo,eks,obs,al b;
+      </div>
+      <figcaption>Pull-based, declarative delivery. Git is the audit record; no pipeline holds cluster credentials.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="phases">
+  <div class="wrap">
+    <h2>The build, phase by phase</h2>
+    <p class="lead">Nine phases, each with a goal, what was built, how it was proven, the finding worth keeping, and the control it demonstrates. Select a phase.</p>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--live)"></i>Built live, briefly (AWS)</span>
+      <span><i class="sw" style="background:var(--local)"></i>Proven locally (kind)</span>
+      <span><i class="sw" style="background:var(--design)"></i>Designed &amp; validated</span>
+      <span><i class="sw" style="background:var(--written)"></i>Written</span>
+    </div>
+    <div class="rail" id="rail"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+</section>
+
+<section class="section" id="diagrams">
+  <div class="wrap">
+    <h2>How the key parts work</h2>
+    <p class="lead">Three of the mechanisms that make the platform safe: the integration pipeline, the release gate, and the recovery drill.</p>
+    <div class="grid cols2" style="align-items:start">
+      <figure class="diagram">
+        <div class="mermaid">
+flowchart TB
+  t["test<br/>vet + unit"] --> b["build<br/>Kaniko image"]
+  b --> s["scan<br/>Trivy, fail HIGH/CRIT"]
+  s --> g["sign<br/>cosign keyless (OIDC)"]
+  g --> p["promote<br/>bump tag in Git"]
+  classDef b fill:#161b22,stroke:#30363d,color:#e6edf3;
+  class t,b,s,g,p b;
+        </div>
+        <figcaption>CI pipeline. Base images are pinned by digest so the scan stays reproducible.</figcaption>
+      </figure>
+      <figure class="diagram">
+        <div class="mermaid">
+flowchart TB
+  c["Canary gets a<br/>small traffic share"] --> q{"Measure real<br/>HTTP success rate"}
+  q -->|"at/above SLO"| promote["Promote to 100%"]
+  q -->|"below SLO"| abort["Abort to stable<br/>0 human action"]
+  q -->|"cannot measure"| pause["Pause for a human<br/>never fail open"]
+  classDef b fill:#161b22,stroke:#30363d,color:#e6edf3;
+  class c,promote,abort,pause b;
+        </div>
+        <figcaption>Release gate. Three outcomes, none of which fails open.</figcaption>
+      </figure>
+    </div>
+    <figure class="diagram" style="margin-top:16px">
+      <div class="mermaid">
+sequenceDiagram
+  participant Op as Operator
+  participant Argo as ArgoCD
+  participant K as Cluster
+  participant V as Velero
+  Op->>Argo: Pause auto-sync (root + children)
+  Op->>K: Delete namespace (simulate total loss)
+  Op->>V: velero restore --from-backup
+  V->>K: Recreate 37 objects (~4s)
+  Op->>Argo: Re-enable auto-sync
+  Argo->>K: Reconcile to Git (control handed back)
+      </div>
+      <figcaption>Disaster-recovery drill. Auto-sync is paused first so the recovery proves the backup, not the self-heal.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="controls">
+  <div class="wrap">
+    <h2>Controls, mapped to frameworks</h2>
+    <p class="lead">Every control is traced to recognised frameworks and cited to evidence in the repository: the NIST Secure Software Development Framework, SOX IT general controls, and the UK PRA and FCA operational-resilience expectations.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Capability</th><th>Phase</th><th>Frameworks</th><th>Proven by</th></tr></thead>
+        <tbody>
+          <tr><td><b>Controlled, auditable change</b></td><td>1, 3</td><td>SSDF PS/PW · SOX change mgmt &amp; SoD · PRA/FCA change governance</td><td>Pipeline + GitOps, no manual deploy</td></tr>
+          <tr><td><b>Scanned &amp; signed supply chain</b></td><td>3</td><td>SSDF PW.8, PS.2 · SOX artefact integrity</td><td>Trivy gate + keyless cosign</td></tr>
+          <tr><td><b>Least privilege (workload identity)</b></td><td>2, 6</td><td>SSDF PO.5 · SOX logical access · PRA/FCA access mgmt</td><td>IRSA assume-role proof; no-SA pod gets nothing</td></tr>
+          <tr><td><b>Secrets never in version control</b></td><td>6</td><td>SSDF PS.3 · SOX data confidentiality</td><td>Secrets Manager pull + rotation</td></tr>
+          <tr><td><b>Reversible releases</b></td><td>4</td><td>SSDF RV.3 · SOX back-out · PRA/FCA impact tolerance</td><td>Canary promote + automatic abort</td></tr>
+          <tr><td><b>Measured service levels &amp; alerting</b></td><td>5</td><td>SSDF RV.1 · SOX monitoring · PRA/FCA monitoring</td><td>SLO burn-rate alerts, incident lifecycle</td></tr>
+          <tr><td><b>Tested, timed recovery</b></td><td>8</td><td>SSDF RV.1 · SOX backup &amp; recovery · PRA/FCA recovery</td><td>Restore drill, ~4s, timed</td></tr>
+          <tr><td><b>Cost governance</b></td><td>7</td><td>SOX resource mgmt · PRA/FCA efficiency</td><td>Idle-resource detector, tag not delete</td></tr>
+          <tr><td><b>Infrastructure as code + policy gate</b></td><td>1</td><td>SSDF PW.1/2/7 · SOX change · PRA/FCA governance</td><td>Checkov gate, proven fail-then-pass</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The full, row-by-row mapping with evidence paths is in <code>report/controls-mapping.md</code>.</p>
+  </div>
+</section>
+
+<section class="section" id="reproduce">
+  <div class="wrap">
+    <h2>Run the local tier yourself</h2>
+    <p class="lead">The Kubernetes layer (GitOps, progressive delivery, observability, backup) runs on a local single-node cluster at zero cost. Nothing here touches AWS or costs money.</p>
+    <pre><code><span class="cmt"># 1. a local cluster</span>
+kind create cluster --name gitops
+
+<span class="cmt"># 2. install ArgoCD, then apply the app-of-apps root</span>
+kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl apply -f kubernetes/argocd/root.yaml
+
+<span class="cmt"># 3. watch a commit become a running, self-healing workload</span>
+kubectl -n argocd get applications
+kubectl -n sample-app get all</code></pre>
+    <p class="note">Each phase guide under <code>docs/</code> lists its own steps. The live AWS tier (Phases 2 and 6) is brought up from Terraform only for a brief evidence run and destroyed the same day.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <h2 style="font-size:1.2rem">Honest scope</h2>
+    <div class="scope">A permanently running multi-cluster EKS estate would cost well over 150 USD a month and would not fit a laptop, so this build does not run one. It is proven in three tiers, and every deliverable says which. The live AWS tier is brought up briefly and destroyed the same day; the Kubernetes layer is proven on a local cluster; multi-environment separation and the database side of disaster recovery are validated by design. Nothing claims more than the evidence supports.</div>
+    <div class="stack">
+      <span>AWS EKS</span><span>Terraform</span><span>GitLab CI</span><span>ArgoCD</span><span>Argo Rollouts</span><span>Kaniko</span><span>Trivy</span><span>cosign</span><span>Checkov</span><span>Prometheus</span><span>Grafana</span><span>Loki</span><span>Alertmanager</span><span>External Secrets</span><span>Velero</span>
+    </div>
+    <p>Source of truth: GitLab CI and ArgoCD. This GitHub repository is the portfolio presentation. See <a href="PROGRESS.md">PROGRESS.md</a> for the full written account and <a href="report/">report/</a> for the operator runbook, controls mapping and business report.</p>
+  </div>
+</footer>
+
+<script>
+  const phases = [
+    {n:1,t:"Terraform foundation",tier:"design",tn:"Designed & validated",
+     goal:"Reusable, multi-environment infrastructure as code.",
+     built:"Network, EKS and IAM modules with dev, staging and production as thin overlays (non-overlapping CIDRs). Remote state in S3 with native locking and a customer-managed KMS key. A Checkov policy scan as a CI gate.",
+     proven:"validate and plan across all three environments, a state-lock demonstration where a second apply is refused, and the policy gate shown failing a known-bad input then passing.",
+     finding:"S3 native state locking replaces the old DynamoDB lock table: one fewer resource to secure and pay for.",
+     control:"Infrastructure as code, environment segregation, and a pre-apply control gate."},
+    {n:2,t:"EKS cluster & identity",tier:"live",tn:"Built live, briefly",
+     goal:"A real cluster with least-privilege workload identity.",
+     built:"One EKS cluster from Terraform: managed node groups, the AWS Load Balancer Controller, and IAM Roles for Service Accounts on the cluster OIDC provider.",
+     proven:"A scoped service-account pod assumed its role and listed only what its policy allowed; a pod with no service account got no credentials at all. A workload served through a live load balancer. Then destroyed the same day, 70 resources removed cleanly.",
+     finding:"The node group could not reach the internet despite correct networking. The cause was an account-wide VPC Block Public Access setting, not the Terraform. Fixed with a scoped, reversible exclusion that auto-deletes with the VPC, so the guardrail was worked around within policy, never switched off.",
+     control:"Least privilege at the workload layer, no shared node credentials, and respect for account guardrails."},
+    {n:3,t:"GitOps delivery",tier:"local",tn:"Local + live",
+     goal:"A commit becomes a running workload, with no manual deploy.",
+     built:"A GitLab CI pipeline (test, Kaniko build, Trivy scan, keyless cosign sign, promote) and ArgoCD delivering from Git with an app-of-apps pattern. Base images pinned by digest.",
+     proven:"A commit shown becoming a running workload, and drift self-heal: a hand-scaled deployment restored to its declared count in about a second.",
+     finding:"A Go standard-library vulnerability is compiled into the binary, so it clears only by bumping the build toolchain, not the runtime base. Digest pinning keeps the scan reproducible when upstream tags move.",
+     control:"Declarative, auditable change with no manual production access, on a scanned and signed supply chain."},
+    {n:4,t:"Progressive delivery",tier:"local",tn:"Proven locally",
+     goal:"Make releases reversible by default.",
+     built:"Argo Rollouts running a canary strategy with an analysis step before each widening.",
+     proven:"A healthy release promoted to full traffic on good metrics. A deliberately broken release was aborted automatically on the progress deadline: the canary scaled to zero, the stable version served throughout, and no human intervened.",
+     finding:"A static health check cannot fail a canary that is serving; a real metric gate (next phase) is what catches a serving-but-wrong release.",
+     control:"Reversible change, blast-radius control, and resilience through automated rollback."},
+    {n:5,t:"Observability & SLO gate",tier:"local",tn:"Proven locally",
+     goal:"Make the platform observable and upgrade the gate to a real metric.",
+     built:"kube-prometheus-stack, Loki with a Grafana Alloy log agent, dashboards as code, a 99% availability SLO with multi-window burn-rate alerts, and Alertmanager routing to email.",
+     proven:"The canary gate now has three outcomes and never fails open. A fault was injected and followed through every surface at once: the dashboard dipped, logs streamed the errors, the fast then slow burn-rate alerts fired and emailed, and recovery was handed back to GitOps, itself canaried, closing with a resolved alert.",
+     finding:"Pairing a long and short window on each alert pages on a real, sustained problem but not on a transient blip.",
+     control:"Early detection, measurable service levels, and a proven detect-alert-recover loop."},
+    {n:6,t:"Secrets management",tier:"live",tn:"Built live, briefly",
+     goal:"No secret in Git, with a working rotation path.",
+     built:"AWS Secrets Manager with the External Secrets operator, pulled in through a scoped IRSA role, the secret encrypted with a dedicated KMS key.",
+     proven:"The Kubernetes secret synced from Secrets Manager, a consumer read it by reference, and rotation was shown by changing the value and watching the operator refresh it. The cluster was destroyed the same day.",
+     finding:"The scoped policy had to be a customer-managed policy, not inline, to satisfy the identity module at plan time; rotation here is operator-driven refresh, stated plainly rather than implied.",
+     control:"No secret in version control, least-privilege secret access, and a working rotation path."},
+    {n:7,t:"Cost optimisation",tier:"design",tn:"Designed, proven live",
+     goal:"Surface waste safely for a human to action.",
+     built:"A detector for idle instances, unattached volumes and unused addresses that estimates the monthly saving and can tag candidates for review. Read-only by default; it never deletes.",
+     proven:"A clean baseline that found nothing, then a fail-then-prove run: an unused address was deliberately created, caught and costed by the detector, tagged, confirmed through the tag API, then released.",
+     finding:"A safe posture (read-only default, tag not delete, least-privilege write) is what makes such automation acceptable in a regulated account.",
+     control:"Cost governance that surfaces waste with a safety posture fit for a regulated account."},
+    {n:8,t:"Disaster recovery",tier:"local",tn:"Proven locally",
+     goal:"Prove the platform can be recovered from loss.",
+     built:"Velero backing up the application namespace to object storage, on a schedule.",
+     proven:"Auto-sync was paused so the recovery would prove the backup, the whole namespace was deleted to simulate total loss, and Velero restored all 37 objects in about four seconds, well inside the 15-minute objective. Control was then handed back to GitOps.",
+     finding:"The database side (snapshots and cross-region copy) is documented as the production step; the lab application is stateless, which is stated rather than papered over.",
+     control:"A tested, timed recovery from total workload loss, driven back through GitOps."},
+    {n:9,t:"Reporting & governance",tier:"written",tn:"Written",
+     goal:"Document the platform for operators and for risk and audit readers.",
+     built:"An operator runbook, a controls mapping tracing every control to NIST SSDF, SOX ITGC and PRA/FCA with cited evidence, a plain-language business report, and a summary of the architecture decisions.",
+     proven:"The repository now reads as a complete, inspection-ready account at a stated tier for every claim.",
+     finding:"A build is only as credible as its honesty about scope; each deliverable says what was proven live, locally, or by design.",
+     control:"Auditability and the business view, in the language a reviewer, an auditor and a hiring panel each read in."}
+  ];
+  const tierClass = {live:"live",local:"local",design:"design",written:"written"};
+  const tierColor = {live:"var(--live)",local:"var(--local)",design:"var(--design)",written:"var(--written)"};
+  const rail = document.getElementById('rail');
+  const detail = document.getElementById('detail');
+  phases.forEach((p,i)=>{
+    const b=document.createElement('button');
+    b.className='pnode'; b.dataset.i=i;
+    b.innerHTML=`<div class="n">Phase ${p.n}</div><div class="t">${p.t}</div><span class="dot" style="background:${tierColor[p.tier]}"></span>`;
+    b.addEventListener('click',()=>select(i));
+    rail.appendChild(b);
+  });
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  function select(i){
+    document.querySelectorAll('.pnode').forEach(n=>n.classList.toggle('active',+n.dataset.i===i));
+    const p=phases[i];
+    detail.innerHTML=`
+      <div class="head"><h3>Phase ${p.n} — ${esc(p.t)}</h3><span class="tier ${tierClass[p.tier]}">${esc(p.tn)}</span></div>
+      <p class="goal">${esc(p.goal)}</p>
+      <dl class="dl">
+        <dt>Built</dt><dd>${esc(p.built)}</dd>
+        <dt>Proven</dt><dd>${esc(p.proven)}</dd>
+        <dt>Finding</dt><dd class="finding">${esc(p.finding)}</dd>
+        <dt>Control</dt><dd>${esc(p.control)}</dd>
+      </dl>`;
+  }
+  select(0);
+  mermaid.initialize({startOnLoad:true,theme:"dark",themeVariables:{
+    primaryColor:"#161b22",primaryTextColor:"#e6edf3",primaryBorderColor:"#30363d",
+    lineColor:"#58a6ff",secondaryColor:"#1c232c",tertiaryColor:"#161b22",
+    fontSize:"14px"}});
+</script>
+</body>
+</html>
