@@ -1,15 +1,17 @@
-# dr
+# Disaster recovery
 
-Disaster recovery and backup automation (Phase 8).
+Backup and restore for the platform, with a rehearsed and timed restore drill.
 
-- Velero for scheduled backups of cluster state, with a defined retention
-  window.
-- Database backup automation and the cross-region copy that makes a regional
-  failure survivable.
-- The restore drill: a documented, rehearsed recovery into a second region,
-  with the measured time to restore recorded as evidence rather than assumed.
+- `runbook.md`: the objectives (RTO/RPO), the standing backup schedule, the restore
+  procedure and the production database design. This is the operational document.
+- `backup-store.yaml`: the in-cluster S3-compatible backup store used in the lab
+  (LocalStack, pinned to the pre-licence community build so no cloud account or
+  credential is needed). In production this is replaced by a durable, versioned,
+  cross-region S3 bucket.
 
-This directory holds the backup schedules, the restore procedure, and the
-runbook an on-call engineer follows under pressure. A backup that has never
-been restored is not a backup, so the drill is part of the deliverable, not an
-afterthought.
+Velero is installed into the cluster pointing at the backup store; the install
+command and the proven drill are recorded in `../evidence/phase8/`.
+
+The application is stateless, so there is no in-cluster database to back up; the
+database side of disaster recovery is documented in the runbook as the production
+step.
