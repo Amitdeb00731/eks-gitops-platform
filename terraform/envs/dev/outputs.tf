@@ -27,3 +27,15 @@ output "irsa_demo_role_arn" {
   value       = module.irsa_demo.role_arn
   description = "Annotate the irsa-demo service account with this."
 }
+
+# --- Phase 6: secrets management ---
+
+output "external_secrets_role_arn" {
+  value       = module.irsa_external_secrets.role_arn
+  description = "Annotate the sample-app:secrets-sa service account with this (eks.amazonaws.com/role-arn)."
+}
+
+output "app_db_secret_name" {
+  value       = aws_secretsmanager_secret.app_db.name
+  description = "The Secrets Manager secret the ExternalSecret pulls. Set its value with aws secretsmanager put-secret-value."
+}
