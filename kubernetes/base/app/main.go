@@ -1,16 +1,9 @@
 // A small, honest HTTP service for the GitOps demo. It serves a greeting on "/"
-
 // and a readiness and liveness probe on "/healthz", reads its version from the
 // environment so a deployment can change what it reports without a rebuild, and
 // exposes Prometheus metrics on "/metrics". Its only job is to be built, scanned,
 // signed, delivered by ArgoCD and observed, so the platform's controls can be
 // shown working on a real workload.
-
-// and a readiness and liveness probe on "/healthz", and reads its version from
-// the environment so a deployment can change what it reports without a rebuild.
-// Its only job is to be built, scanned, signed, delivered by ArgoCD and observed,
-// so the platform's controls can be shown working on a real workload.
-
 package main
 
 import (
@@ -18,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -43,13 +35,6 @@ var httpRequests = promauto.NewCounterVec(
 		Help: "Total HTTP requests handled, labelled by path and response code.",
 	},
 	[]string{"path", "code"},
-
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
 )
 
 // version is reported on the root path. A deployment sets APP_VERSION; the
@@ -60,7 +45,6 @@ func version() string {
 	}
 	return "dev"
 }
-
 
 // errorRate is the fraction of root requests the app answers with a 500, set by
 // ERROR_RATE between 0 and 1. It is the lever the Phase 5 demonstration uses to
@@ -106,12 +90,10 @@ func instrument(path string, next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-
 // newMux builds the HTTP routes. It is separated from main so the tests can
 // exercise the handlers without binding a port.
 func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
-
 
 	mux.HandleFunc("/healthz", instrument("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -134,16 +116,6 @@ func newMux() *http.ServeMux {
 	// The scrape endpoint for Prometheus, serving the default registry (the
 	// counter above plus Go and process metrics).
 	mux.Handle("/metrics", promhttp.Handler())
-
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprintln(w, "ok")
-	})
-
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "eks-gitops-platform sample app, version %s\n", version())
-	})
-
 
 	return mux
 }

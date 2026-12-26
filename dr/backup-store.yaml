@@ -1,0 +1,73 @@
+# Backup store for the Velero drill on the local kind cluster: LocalStack providing
+# an S3-compatible endpoint, so no cloud credential and no second client image are
+# needed (LocalStack bundles the S3 CLI). Storage is an emptyDir and therefore
+# ephemeral: it holds a backup long enough to prove a restore, which is the point of
+# the drill. In production the backup location is a real S3 bucket with versioning
+# and cross-region replication (see dr/runbook.md).
+#
+# LocalStack accepts any AWS credentials, so the Velero credentials file uses the
+# throwaway pair test/test (created out of band, never committed).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: localstack
+  namespace: velero
+  labels:
+    app.kubernetes.io/name: localstack
+    app.kubernetes.io/part-of: eks-gitops-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: localstack
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: localstack
+    spec:
+      containers:
+        - name: localstack
+          image: localstack/localstack:3.8.1   # pinned pre-licence community build (free S3)
+          env:
+            - name: SERVICES
+              value: s3
+            - name: EAGER_SERVICE_LOADING
+              value: "1"
+          ports:
+            - containerPort: 4566
+              name: edge
+          readinessProbe:
+            httpGet:
+              path: /_localstack/health
+              port: 4566
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/localstack
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: localstack
+  namespace: velero
+  labels:
+    app.kubernetes.io/name: localstack
+spec:
+  selector:
+    app.kubernetes.io/name: localstack
+  ports:
+    - name: edge
+      port: 4566
+      targetPort: 4566

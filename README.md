@@ -9,9 +9,10 @@ The question it answers is the one a bank platform team lives with: application
 teams push code all the time, so how does that code reach customers safely, with
 every change controlled, reversible, observed and auditable.
 
-**Status:** Phases 1 to 5 complete. See the phase table below, and
-[`PROGRESS.md`](PROGRESS.md) for a full account of what has been delivered and proven
-so far.
+**Status:** Phases 1 to 9 complete; the build is finished. See the phase table below,
+and [`PROGRESS.md`](PROGRESS.md) for a full account of what has been delivered and
+proven, and [`report/`](report/) for the operator runbook, controls mapping and
+business report.
 
 ## Why this exists
 
@@ -59,13 +60,14 @@ with its tier:
 
 - **Built live, briefly.** One real EKS cluster is brought up from Terraform,
   used to capture genuine AWS evidence (a load balancer, IAM roles for service
-  accounts, ArgoCD syncing from Git, one real rollout), then destroyed the same
-  day. The cost is a few dollars, not a monthly bill.
+  accounts, ArgoCD syncing from Git, one real rollout, the secrets pull path),
+  then destroyed the same day. The cost is a few dollars, not a monthly bill.
 - **Proven locally, at zero cost.** The Kubernetes layer (ArgoCD, Argo Rollouts,
-  Prometheus, Grafana, Loki, Alertmanager) runs on a local kind or k3d cluster.
-- **Designed and documented.** Multi-environment separation, disaster recovery
-  and the cost-optimisation automation are written as Terraform and runbooks,
-  proven with validate, plan and a policy scan, and not left applied.
+  Prometheus, Grafana, Loki, Alertmanager, Velero) runs on a local kind or k3d
+  cluster.
+- **Designed and documented.** Multi-environment separation, the database side of
+  disaster recovery and parts of the cost automation are written as Terraform and
+  runbooks, proven with validate, plan and a policy scan, and not left applied.
 
 The repository is the deliverable. All code, manifests, pipelines, policies,
 dashboards and runbooks are real and committed, whether or not a given layer is
@@ -80,10 +82,10 @@ running at the moment a reviewer looks.
 | 3 | GitOps delivery (GitLab CI and ArgoCD) | Local and live | Complete |
 | 4 | Progressive delivery and rollback | Local | Complete |
 | 5 | Centralised observability | Local | Complete |
-| 6 | Secrets management | Live, briefly | Planned |
-| 7 | Cost-optimisation automation | Designed | Planned |
-| 8 | Disaster recovery and backup | Designed and documented | Planned |
-| 9 | Reporting and governance | Written | Planned |
+| 6 | Secrets management | Built live, briefly | Complete |
+| 7 | Cost-optimisation automation | Designed, proven live | Complete |
+| 8 | Disaster recovery and backup | Proven locally | Complete |
+| 9 | Reporting and governance | Written | Complete |
 
 ## Repository layout
 
@@ -93,11 +95,11 @@ kubernetes/     application base, ArgoCD definitions, Argo Rollouts specs
 helm/           values for the observability stack
 ci/             GitLab CI pipeline: build, test, scan, sign
 observability/  Grafana dashboards as code, SLO definitions, alert rules
-cost/           idle-resource function or script, sample savings report
-dr/             Velero config, backup schedules, restore runbook
+cost/           idle-resource detector, IAM policy, sample savings report
+dr/             Velero backup store, restore runbook
 docs/           phase guides and architecture decision records
 evidence/       per-phase outputs and screenshots
-report/         platform runbook, controls mapping, business report
+report/         platform runbook, controls mapping, business report, ADR summary
 ```
 
 ## Running the local tier

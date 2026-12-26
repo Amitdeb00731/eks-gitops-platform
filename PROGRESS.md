@@ -1,21 +1,22 @@
-# Build progress: Phases 1 to 5
+# Build progress: Phases 1 to 9
 
-This document is a single, honest account of what the platform delivers so far. It
-narrates the first five phases of the nine-phase plan, what each one built, how it
-was proven, the finding worth remembering from each, and the control it
-demonstrates for a bank platform and technology-risk audience. Phases 6 to 9 are
-summarised at the end.
+This document is a single, honest account of what the platform delivers. It narrates
+all nine phases of the plan, what each one built, how it was proven, the finding worth
+remembering from each, and the control it demonstrates for a bank platform and
+technology-risk audience.
 
 For the per-phase guides and the raw evidence, see `docs/` and `evidence/`. For the
-one-paragraph framing of the whole build, see the top-level `README.md`.
+one-paragraph framing of the whole build, see the top-level `README.md`. For the
+controls write-up and the operator runbook, see `report/`.
 
 ## Where the build stands
 
-Phases 1 to 5 are complete. Together they prove the core promise of the platform:
-a developer's change reaches a running service only through a controlled,
-auditable path, is released gradually and withdrawn automatically if it misbehaves,
-and is watched against a stated service level with an alert when the budget is
-burning.
+All nine phases are complete. Together they prove the core promise of the platform: a
+developer's change reaches a running service only through a controlled, auditable path,
+is released gradually and withdrawn automatically if it misbehaves, is watched against
+a stated service level with an alert when the budget is burning, draws its secrets from
+a managed vault, and can be recovered from loss within minutes. The final phase
+documents the whole platform for operators and for risk and audit readers.
 
 The work is proven in three tiers, and every deliverable is labelled with its tier,
 so a reviewer always knows what ran on real infrastructure and what was proven
@@ -166,24 +167,98 @@ incident. The whole incident lifecycle, fault to resolution, is evidenced.
 **Demonstrates:** early detection, measurable service levels, and operational
 resilience through a proven detect-alert-recover loop.
 
-## What remains: Phases 6 to 9
+## Phase 6: Secrets management
 
-- **Phase 6, Secrets management.** Move secrets into AWS Secrets Manager or Vault, pull
-  them into the cluster with the External Secrets operator, and demonstrate rotation,
-  with nothing secret in Git. The one remaining phase with a live AWS pull path.
-- **Phase 7, Cost-optimisation automation.** A function or script that finds idle
-  instances, unattached volumes and unused addresses, tags them and reports the
-  savings.
-- **Phase 8, Disaster recovery and backup.** Velero cluster backups, database backups,
-  a cross-region restore drill, and runbooks.
-- **Phase 9, Reporting and governance.** A platform runbook, architecture decision
-  records, and a controls write-up mapping the platform to SOX IT general controls and
-  the operational-resilience expectations of the UK PRA and FCA.
+**Tier: built live, briefly.**
+
+Application secrets are held in AWS Secrets Manager and pulled into the cluster by the
+External Secrets operator through a scoped IAM Role for Service Accounts, on a brief
+hand-applied EKS bring-up (IRSA needs the cluster's OIDC provider, which the local
+cluster does not have). The secret value is never in Terraform or Git; it is set out of
+band. The role is scoped to read the one secret, and the secret is encrypted with a
+dedicated customer-managed KMS key.
+
+The live run proved the full pull path: the Kubernetes secret synced from Secrets
+Manager, a consumer read the value by reference, and rotation was demonstrated by
+changing the value and watching the operator refresh it (the synced value changed
+length after a pod restart). The EKS estate was destroyed the same day.
+
+**The finding worth keeping.** The scoped operator policy had to be attached as a
+customer-managed policy, not inlined, to satisfy the IRSA module at plan time; and the
+community EKS module's node group needs a staged apply (network, then the account
+guardrail exclusion, then the cluster). Rotation here is operator-driven refresh, not an
+AWS-native rotation Lambda, which is stated plainly rather than implied.
+
+**Demonstrates:** no secret in version control, least-privilege secret access, and a
+working rotation path.
+
+## Phase 7: Cost-optimisation automation
+
+**Tier: designed, proven live against the workload account.**
+
+A detector finds idle EC2 instances (low average CPU over a fortnight, read from
+CloudWatch), unattached EBS volumes and unassociated Elastic IPs, estimates the monthly
+saving from indicative list prices, and can tag candidates `review=idle-candidate`. It
+is read-only by default and never deletes anything; its IAM policy is read-only describes
+plus a create-tags permission scoped to that one review tag.
+
+Proven live against the workload account twice: a clean baseline that found nothing,
+then a fail-then-prove run in which an unassociated Elastic IP was deliberately
+allocated, caught and costed by the detector, tagged, and confirmed through the tag
+API, then released, after which the detector found nothing again.
+
+**Demonstrates:** cost governance that surfaces waste for a human to action, with a
+safety posture (read-only default, tag not delete, least-privilege write) fit for a
+regulated account.
+
+## Phase 8: Disaster recovery and backup
+
+**Tier: proven locally, with the database tier by design.**
+
+Velero backs up the application namespace to S3-compatible object storage. The restore
+was rehearsed and timed: ArgoCD's self-heal was paused first (so the recovery would
+prove the backup, not the self-heal), the entire application namespace was deleted to
+simulate total loss, and Velero restored all of its objects in about four seconds, well
+inside the fifteen-minute recovery-time objective. The Deployment, the rollout and the
+services came back, and control was then handed back to GitOps, which reconciled the
+cluster to Git.
+
+The lab application is stateless, so the database side of disaster recovery (managed
+snapshots with point-in-time recovery and cross-region snapshot copy) is documented in
+the runbook as the production step rather than built. The backup store in the lab is an
+in-cluster S3-compatible service, so the drill needs no cloud account; production uses
+a durable, versioned, cross-region bucket.
+
+**The finding worth keeping.** The backup store went through two upstream changes before
+it worked: the usual MinIO image is no longer publicly pullable, and current LocalStack
+requires a paid licence even for S3, so the last free community build is pinned. The
+recovery-point objective is set by the backup schedule interval.
+
+**Demonstrates:** a tested, timed recovery from total workload loss, with recovery
+driven back through GitOps rather than by manual cluster surgery.
+
+## Phase 9: Reporting and governance
+
+**Tier: written.**
+
+The build is documented for the two audiences who judge it. The operator runbook
+(`report/runbook.md`) explains how to deploy, promote, observe, recover and rotate. The
+controls mapping (`report/controls-mapping.md`) traces every control to the NIST SSDF,
+SOX IT general controls, and the UK PRA and FCA operational-resilience expectations,
+with each row cited to its evidence. The business report (`report/business-report.md`)
+puts the platform in plain language for a risk and audit reader, including the residual
+risks and an honest statement of scope. The architecture decisions are gathered into
+`report/architecture-decisions.md`, summarising the records in `docs/adr/`.
+
+**Demonstrates:** auditability and the business view: the platform explained in the
+language a reviewer, an auditor and a hiring panel each read in.
 
 ## How the controls map
 
-Taken together, the five completed phases line up with the properties a platform and
-technology-risk function is accountable for: safe change (Phases 1 and 3), reversibility
-(Phase 4), resilience and early detection (Phase 5), and least privilege and
-auditability (Phases 2 and 3). The full control mapping to SOX IT general controls and
-PRA and FCA operational resilience is written up in Phase 9.
+Taken together, the nine phases line up with the properties a platform and
+technology-risk function is accountable for: safe change (Phases 1 and 3),
+reversibility (Phase 4), resilience and early detection (Phase 5), recovery (Phase 8),
+least privilege and auditability (Phases 2, 3 and 6), and cost governance (Phase 7),
+all documented and mapped to frameworks (Phase 9). The full control mapping to the NIST
+SSDF, SOX IT general controls and PRA and FCA operational resilience is in
+`report/controls-mapping.md`.
